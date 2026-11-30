@@ -1,0 +1,49 @@
+# Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
+
+name = "KitBundle"
+application_url = "https://kitbundle-cgp-hyizeqfa.cloud.sealos.io"
+embedded = true
+client_id = "f7b9d6e29086498ce53bd02ed0d8ff44"
+
+[access_scopes]
+# read/write_products: read + write the offer config product metafield.
+# write_discounts: create the automatic discount that activates the Function.
+# read_inventory + read_locations: per-location stock in the Gifts views.
+scopes = "read_products,write_products,write_discounts,read_inventory,read_locations"
+use_legacy_install_flow = false
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/uninstalled"
+  topics = [ "app/uninstalled" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+  # Gifts: keep product gift stamps in step with tag / brand / type /
+  # collection changes.
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/products"
+  topics = [ "products/create", "products/update", "products/delete" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/collections"
+  topics = [ "collections/update", "collections/delete" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/compliance"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+[auth]
+redirect_urls = [
+  "https://kitbundle-cgp-hyizeqfa.cloud.sealos.io/auth/callback",
+  "https://kitbundle-cgp-hyizeqfa.cloud.sealos.io/auth/shopify/callback",
+  "https://kitbundle-cgp-hyizeqfa.cloud.sealos.io/api/auth/callback"
+]
+
+[build]
+# Pinned to the Sealos-hosted app; local `shopify app dev` must not rewrite it.
+automatically_update_urls_on_dev = false
