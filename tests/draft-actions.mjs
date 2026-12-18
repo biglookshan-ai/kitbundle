@@ -82,6 +82,7 @@ const initial = {
 for (const scenario of [
   "create",
   "append",
+  "reordered",
   "stale",
   "gift",
   "discount",
@@ -99,6 +100,7 @@ for (const scenario of [
   });
   const w = dom.window;
   let start,
+    partReads = 0,
     reads = 0,
     writes = 0,
     submitted,
@@ -126,6 +128,14 @@ for (const scenario of [
             products: { nodes: [motor], pageInfo: {} },
           },
         };
+      // Simulate a slow accessory response on the initial load only.
+      if (
+        scenario === "reordered" &&
+        op.includes("query Part") &&
+        id === part &&
+        ++partReads === 1
+      )
+        await new Promise((resolve) => setTimeout(resolve, 4));
       if (op.includes("query Part"))
         return { data: { product: products.find((p) => p.id === id) } };
       const nodes = input.lineItems.map((l) => {
@@ -253,4 +263,4 @@ for (const scenario of [
   }
   dom.window.close();
 }
-console.log("10 built admin action scenarios passed");
+console.log("11 built admin action scenarios passed");

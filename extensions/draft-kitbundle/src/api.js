@@ -121,12 +121,12 @@ export async function loadKit({ main, g }) {
   }
   const products = new Map([[current.id, current]]);
   const list = [...ids];
-  for (let i = 0; i < list.length; i += 3)
-    await Promise.all(
-      list
-        .slice(i, i + 3)
-        .map(async (id) => products.set(id, await product(id))),
-    );
+  // Keep config order stable across price reviews, even if requests finish out of order.
+  for (let i = 0; i < list.length; i += 3) {
+    const batch = list.slice(i, i + 3);
+    const results = await Promise.all(batch.map(product));
+    batch.forEach((id, index) => products.set(id, results[index]));
+  }
   return { kit, products };
 }
 export async function readDraft(id) {
