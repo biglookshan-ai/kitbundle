@@ -10,6 +10,7 @@
  * selection is cleared and the cart drawer opens. */
 (function () {
   "use strict";
+  window.CGPKitBundleCapabilities = Object.assign({}, window.CGPKitBundleCapabilities, {bundleGifts: 1, bundleIncluded: 1});
 
   var cache = {};
 
@@ -23,11 +24,35 @@
         return r.json();
       })
       .catch(function () {
+        // A transient product request must not poison this visit's gift cache.
+        // The add action retries instead of silently dropping a selected gift.
+        delete cache[handle];
         return null;
       });
     return cache[handle];
   }
 
+  function bundleReference(group, componentTotal) {
+    var price = Number(group.bundleCompareAtPrice);
+    var rate = Number(window.Shopify && window.Shopify.currency && window.Shopify.currency.rate) || 1;
+    return price > 0 ? Math.round(price * 100 * rate) : componentTotal;
+  }
+  function giftQuantityTitle(title, quantity) {
+    return (quantity > 1 ? quantity + "x " : "") + title;
+  }
+  function paintCampaignAmount(row, name, price, units, currency) {
+    var quantity = Number(row.dataset.giftUnits) * units;
+    var title = giftQuantityTitle(row.dataset.giftTitle, quantity);
+    var total = Number(row.dataset.giftUnitValue) * quantity;
+    if (name.textContent !== title) name.textContent = title;
+    var amount = total ? money(total, currency) : "";
+    if (price.textContent !== amount) price.textContent = amount;
+  }
+  function giftVariantUrl(path, id) {
+    var url = new URL(path, location.origin);
+    url.searchParams.set("variant", id);
+    return url.pathname + url.search;
+  }
   function money(cents, currency) {
     var amount = (cents || 0) / 100;
     try {
@@ -238,7 +263,7 @@
     // and no gift campaign inside its time window) → leave the theme's own
     // add button alone.
     var anyAddon = groups.some(function (g) {
-      return g && !g.archived && !g.hidden;
+      return g && !g.archived && !g.hidden && !g.storefrontHidden;
     });
     if (!anyAddon && !giftsInWindow().length) {
       // Also clear the "Loading…" placeholder (e.g. a product whose stamp only
@@ -290,6 +315,7 @@
       mainInCart: false, // whether the main product is already in the cart
     };
     ctx.onChange = function () {
+      renderBundleGifts(ctx);
       updateCTA(ctx);
       updateCounter(ctx);
     };
@@ -314,7 +340,7 @@
     // Archived groups are soft-deleted; hidden groups are configured but held
     // back from the storefront. Never render or discount either.
     var live = groups.filter(function (g) {
-      return g && !g.archived && !g.hidden;
+      return g && !g.archived && !g.hidden && !g.storefrontHidden;
     });
     var bundleGroups = live.filter(function (g) {
       return g.type === "bundle";
@@ -519,12 +545,16 @@
           name: e.title || "Bundle",
           code: e.code || "",
           percent: e.percent,
-          qty: e.qty || 1,
+          // A product integration may expose one native quantity input for the
+          // entire kit. Read that visible source at submission, including after
+          // the optional-gifts picker re-renders a bundle's hidden controls.
+          qty: ctx.root.dataset.sfgQuantity === "unified" ? Math.max(1, parseInt(ctx.root.querySelector('input[name="quantity"]')?.value,10) || 1) : e.qty || 1,
           offerId: e.offerId || null,
           bid: e.bid || null,
           mainVariantId: e.mainVariantId || null,
           mainPrice: e.mainPrice || 0,
           mainPercent: e.mainPercent || 0,
+          gifts: (e.gifts || []).filter(function(g){return g.included || !ctx.bundleGiftsDeclined;}),
           items: e.items.map(function (it) {
             return { id: it.id, price: it.price, percent: itemPct(e, it) };
           }),
@@ -582,6 +612,17 @@
     if (cta) cta.hidden = false;
     var mv = mainVariant(ctx);
     var plan = buildPlan(ctx, ctx.mainInCart);
+    var units = addUnitsOf(plan);
+    if (ctx.root.__cgpGiftUnits !== units) {
+      ctx.root.__cgpGiftUnits = units;
+      var rows = ctx.root.querySelectorAll("[data-cgp-giftpromo] [data-gift-units]");
+      rows.forEach(function (row) {
+        var name = row.querySelector(".cgp-free__name");
+        var price = row.querySelector(".cgp-free__price");
+        if (name && price) paintCampaignAmount(row, name, price, units, ctx.currency);
+      });
+    }
+    publishPurchaseSelection(ctx, plan);
     var count = plan.mainsForAddons;
     var total = plan.mainsForAddons * (mv.price || 0);
     plan.addonItems.forEach(function (it) {
@@ -594,6 +635,7 @@
       // bundle's own main ×q (discounted only if the bundle opts in) + accessories
       count += q;
       total += q * discounted(b.mainPrice || mv.price || 0, b.mainPercent || 0);
+      count += q * (b.gifts || []).length;
       b.items.forEach(function (it) {
         count += q;
         total += q * discounted(it.price, it.percent);
@@ -628,6 +670,41 @@
       plan.addonItems.length === 0 &&
       count === plan.mainsForAddons;
     paintCta(ctx);
+  }
+
+  // Public, read-only selection data for the stock/dispatch module. The same
+  // variant choices and quantities are used by commit(), including opt-outs.
+  function publishPurchaseSelection(ctx, plan) {
+    var paid=[], gifts=[];
+    var main=mainVariant(ctx);
+    if(plan.mainsForAddons)paid.push({variantId:String(main.id),handle:ctx.mainHandle,quantity:plan.mainsForAddons});
+    plan.addonItems.forEach(function(it){paid.push({variantId:String(it.id),quantity:it.qty||1});});
+    plan.bundles.forEach(function(b){
+      var q=b.qty||1;paid.push({variantId:String(b.mainVariantId||main.id),handle:ctx.mainHandle,quantity:q});
+      b.items.forEach(function(it){paid.push({variantId:String(it.id),quantity:q});});
+      (b.gifts||[]).forEach(function(it){gifts.push({variantId:String(it.id),quantity:q,included:!!it.included,bundleId:b.bid||null});});
+    });
+    var campaignPicks=[];
+    liveCampaigns().forEach(function(c){if(c.included)return;chosenGifts(c).forEach(function(h){campaignPicks.push({campaign:c,handle:h,quantity:giftQtyOf(c,h)*addUnitsOf(plan),chosen:giftVariantChoice[c.id+"|"+h]});});});
+    var signature=JSON.stringify([paid,gifts,plan.bundles.map(function(b){return [b.bid,b.qty];}),campaignPicks.map(function(p){return [p.campaign.id,p.handle,p.quantity,p.chosen];})]);
+    if(ctx.purchaseSignature===signature)return;ctx.purchaseSignature=signature;
+    Promise.all(campaignPicks.map(function(p){return fetchProduct(p.handle).then(function(data){
+      // This can run before the gift picker has rendered. Restrict its default to
+      // the campaign's actual variants, exactly as the picker does.
+      var c=p.campaign, key=c.id+"|"+p.handle, index=(c.giftHandles||[]).indexOf(p.handle);
+      var allow=(c.giftVariants||{})[(c.giftIds||[])[index]];
+      var offered=(data&&data.variants||[]).filter(function(x){
+        return !allow || !allow.length || allow.indexOf(String(x.id))>=0;
+      });
+      var choice=giftVariantChoice[key]||p.chosen;
+      var v=offered.find(function(x){return String(x.id)===String(choice);})||firstAvailableIn(offered);
+      if(v)gifts.push({variantId:String(v.id),handle:p.handle,quantity:p.quantity,included:false,campaignId:String(p.campaign.id)});
+    });})).then(function(){
+      if(ctx.purchaseSignature!==signature)return;
+      var detail={selectionVersion:2,mainVariantId:String(main.id),quantity:addUnitsOf(plan),plainMainQuantity:plan.mainsForAddons||0,paid:paid,gifts:gifts,bundleIds:plan.bundles.map(function(b){return b.bid;}),bundleGroups:plan.bundles.map(function(b){return {id:b.bid,quantity:b.qty||1};})};
+      ctx.root.__cgpPurchaseSelection=detail;
+      document.dispatchEvent(new CustomEvent("cgp:purchase-selection",{detail:detail}));
+    });
   }
 
   // Head text of the button. Mirrors the theme's own label ("Add to cart",
@@ -867,7 +944,9 @@
 
   // Per-location stock for an add-on card (same source/statuses as bundles).
   function refreshAddonStock(card, handle, variantId) {
+    card.dataset.stockVariant = String(variantId);
     fetchLocStock(handle).then(function (m) {
+      if (card.dataset.stockVariant !== String(variantId)) return;
       if (!m || !m.variants || !Object.keys(m.variants).length) return;
       var vv = m.variants[String(variantId)];
       if (!vv) return;
@@ -977,7 +1056,7 @@
       var sb = el(
         "span",
         "cgp-bundle__bdg cgp-stk--" + (avail ? "green" : "red"),
-        avail ? "In Stock" : "Out of Stock",
+        "",
       );
       sb.setAttribute("data-cgp-stock", "1");
       sb.setAttribute("data-cgp-base", "cgp-bundle__bdg");
@@ -1253,7 +1332,7 @@
      Reads the `VariantData-*` JSON that the theme's Stock Availability section
      renders on every product page (per-variant uk_inventory / es_inventory /
      uk_incoming), so a kit's badge matches that section exactly. Degrades to the
-     generic In stock / Out of stock when a store has no such section. */
+     empty badge when a store has no such section. */
   var locStockCache = {};
   function fetchLocStock(handle) {
     if (locStockCache[handle]) return locStockCache[handle];
@@ -1264,19 +1343,31 @@
         return r.text();
       })
       .then(function (html) {
-        var variants = {};
-        var mi = html.indexOf('id="VariantData-');
-        if (mi !== -1) {
-          var gt = html.indexOf(">", mi);
-          var end = html.indexOf("</" + "script>", gt);
-          if (gt !== -1 && end !== -1) {
-            try {
-              variants = JSON.parse(html.slice(gt + 1, end).trim());
-            } catch (e) {
-              variants = {};
+        function block(prefix) {
+          var mi = html.indexOf('id="' + prefix + '-');
+          if (mi < 0) return {};
+          var start = html.indexOf(">", mi), end = html.indexOf("</" + "script>", start);
+          try { return JSON.parse(html.slice(start + 1, end)) || {}; } catch (_) { return {}; }
+        }
+        var variants = block("VariantData"), kits = block("SDXKitApp"), parts = block("SDXKit"), batches = block("SDXIncoming");
+        Object.keys(variants).forEach(function (id) {
+          var v = variants[id], kit = kits[id];
+          var rows = parts[id];
+          if (rows && rows.length && window.CGPLiveStock && rows.every(function(x) { return x && x.id && x.complete; })) {
+            var now = window.CGPLiveStock.capacity(rows);
+            if (now) {
+              v.uk_inv = now.uk; v.es_inv = now.es || now.mixed; v.uk_inc = now.inc;
+              return;
             }
           }
-        }
+          if (kit && kit.uk != null) {
+            v.uk_inv = kit.uk; v.es_inv = kit.es; v.uk_inc = kit.inc;
+          }
+          var list = kit ? kit.B : batches[id];
+          if (Array.isArray(list) && list.length) {
+            v.uk_inc = list.reduce(function (n, b) { return n + Math.max(0, toInt(b && b.q)); }, 0);
+          }
+        });
         return { variants: variants };
       })
       .catch(function () {
@@ -1288,25 +1379,33 @@
   var toInt = function (x) {
     return parseInt(x, 10) || 0;
   };
-  // Same mapping as the section's getBadge, but UK-first then EW, and no quantity.
-  function stkStatusFrom(uk, es, inc, policy) {
-    var qty, transit;
-    if (uk > 0) {
-      qty = uk;
-      transit = inc;
-    } else if (es > 0) {
-      qty = es;
-      transit = 0;
-    } else {
-      qty = 0;
-      transit = inc;
-    }
-    if (qty >= 5) return { label: "In Stock", cls: "green" };
-    if (qty >= 1) return { label: "Low Stock", cls: "yellow" };
-    if (transit > 0) return { label: "In Transit", cls: "blue" };
+  // The badge describes one complete selection. Never combine unrelated variant counts.
+  function stkStatusFrom(uk, es, inc, policy, count) {
+    var need = count || 1, local = Math.max(0, uk);
+    var arriving = Math.max(0, inc + Math.min(0, uk));
+    if (local >= need) return { label: "In stock", cls: "green", rank: 0 };
+    if (local + arriving >= need) return { label: "Incoming", cls: "blue", rank: 1 };
+    if (local + arriving + Math.max(0, es) >= need) return { label: "In transit", cls: "yellow", rank: 2 };
     return policy === "continue"
-      ? { label: "Out of Stock", cls: "red" }
-      : { label: "Unavailable", cls: "grey" };
+      ? { label: "Pre-Order", cls: "pre", rank: 3 }
+      : { label: "Out of stock", cls: "red", rank: 4 };
+  }
+  function kitStockBadge(rows) {
+    var needs = new Map(), worst = null;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], id = String(r.c.variantId);
+      var v = r.m && r.m.variants && r.m.variants[id];
+      if (!v) return null;
+      var entry = needs.get(id) || { v: v, n: 0 };
+      entry.n++;
+      needs.set(id, entry);
+    }
+    needs.forEach(function (row) {
+      var v = row.v;
+      var st = stkStatusFrom(toInt(v.uk_inv), toInt(v.es_inv), toInt(v.uk_inc), v.policy, row.n);
+      if (!worst || st.rank > worst.rank) worst = st;
+    });
+    return worst;
   }
 
   // Push a computed stock status onto every [data-cgp-stock] badge inside a card.
@@ -1400,7 +1499,7 @@
       var b = el(
         "span",
         baseClass + " cgp-stk--" + (avail ? "green" : "red"),
-        avail ? "In Stock" : "Out of Stock",
+        "",
       );
       b.setAttribute("data-cgp-stock", "1");
       b.setAttribute("data-cgp-base", baseClass);
@@ -1684,11 +1783,12 @@
     var hasLimited = !!(group.limited && group.limited.enabled);
 
     Promise.all(
-      (group.accessories || []).map(function (a) {
+      (group.accessories || []).concat(group.gifts || []).map(function (a) {
         return fetchProduct(a.handle);
       }),
-    ).then(function (products) {
-      products = products.filter(Boolean);
+    ).then(function (allProducts) {
+      var giftProducts = allProducts.slice((group.accessories || []).length).filter(Boolean);
+      var products = allProducts.slice(0, (group.accessories || []).length).filter(Boolean);
       if (!products.length) return card.remove();
 
       var selected = false;
@@ -1865,48 +1965,16 @@
           }
         }
       }
-      // Compute the kit's combined per-location stock (min across chosen variants)
-      // and set the badge to the Stock Availability section's exact status.
+      var badgeRevision = 0;
       function refreshKitStock() {
+        var revision = ++badgeRevision;
         var comps = bundleComponents();
-        Promise.all(
-          comps.map(function (c) {
-            return fetchLocStock(c.handle).then(function (m) {
-              return { c: c, m: m };
-            });
-          }),
-        ).then(function (res) {
-          var minUk = Infinity,
-            minEs = Infinity,
-            minInc = Infinity,
-            anyDeny = false,
-            gotData = false,
-            gotAny = false;
-          res.forEach(function (r) {
-            if (!r.m || !r.m.variants || !Object.keys(r.m.variants).length) return;
-            gotData = true;
-            var vv = r.m.variants[String(r.c.variantId)];
-            if (!vv) return;
-            gotAny = true;
-            minUk = Math.min(minUk, toInt(vv.uk_inv));
-            minEs = Math.min(minEs, toInt(vv.es_inv));
-            minInc = Math.min(minInc, toInt(vv.uk_inc));
-            if (vv.policy !== "continue") anyDeny = true;
-          });
-          if (!gotData) return; // no section data on this store — keep generic badge
-          if (!gotAny) {
-            minUk = 0;
-            minEs = 0;
-            minInc = 0;
-          }
-          applyStock(
-            stkStatusFrom(
-              minUk === Infinity ? 0 : minUk,
-              minEs === Infinity ? 0 : minEs,
-              minInc === Infinity ? 0 : minInc,
-              anyDeny ? "deny" : "continue",
-            ),
-          );
+        Promise.all(comps.map(function (c) {
+          return fetchLocStock(c.handle).then(function (m) { return { c: c, m: m }; });
+        })).then(function (rows) {
+          if (revision !== badgeRevision) return;
+          var result = kitStockBadge(rows);
+          if (result) applyStock(result);
         });
       }
       // Fire the public integration event. `on` selected -> carries the chosen
@@ -1990,6 +2058,18 @@
           mainVariantId: mv ? mv.id : null,
           mainPrice: (mv && mv.price) || 0,
           mainPercent: mainPercentOf(state), // whole-kit %, deep while offer runs
+          unresolvedGifts: (group.gifts || []).filter(function (ref) {
+            return !giftProducts.some(function (p) {
+              return gidTail(ref.productId) === String(p.id) &&
+                firstAvailableIn(offeredVariants({ accessories: group.gifts || [] }, p));
+            });
+          }).map(function (ref) { return { included: !!ref.included }; }),
+          gifts: giftProducts.map(function (p) {
+            var offered = offeredVariants({accessories: group.gifts || []}, p);
+            var v = firstAvailableIn(offered);
+            var ref=(group.gifts || []).filter(function(g){return gidTail(g.productId)===String(p.id);})[0];
+            return v ? {id:v.id, productId:p.id, title:p.title, price:v.price, compareAtPrice:v.compare_at_price || p.compare_at_price || 0, url:giftVariantUrl(p.url || "/products/" + p.handle, v.id), included:!!(ref && ref.included), image:(v.featured_image && v.featured_image.src) || p.featured_image || ""} : null;
+          }).filter(Boolean),
           items: products.map(function (p) {
             var v = chosenVarFor(p) || firstAvailableIn(offeredFor(p));
             return {
@@ -2099,7 +2179,7 @@
         var mainNow = discounted(mainPriceVal(), mainPct);
         var mainWas = mainOrigVal();
         var totalNow = mainNow + accNow;
-        var totalWas = mainWas + accWas;
+        var totalWas = bundleReference(group, mainWas + accWas);
         var saved = totalWas - totalNow;
         var hasSaving = saved > 0;
 
@@ -2180,7 +2260,7 @@
           var b = el(
             "span",
             baseClass + " cgp-stk--" + (allAvail ? "green" : "red"),
-            allAvail ? "In Stock" : "Out of Stock",
+            "",
           );
           b.setAttribute("data-cgp-stock", "1");
           b.setAttribute("data-cgp-base", baseClass);
@@ -2508,7 +2588,7 @@
           var pstock = el(
             "span",
             "cgp-modal__stock cgp-stk--" + (allAvail ? "green" : "red"),
-            allAvail ? "In Stock" : "Out of Stock",
+            "",
           );
           pstock.setAttribute("data-cgp-modal-stock", "1");
           pstock.setAttribute("data-cgp-base", "cgp-modal__stock");
@@ -2538,7 +2618,7 @@
             });
             var mNow = discounted(mainPriceVal(), mainPercentOf(state));
             var mWas = mainOrigVal();
-            return { now: mNow + accNow, was: mWas + accWas };
+            return { now: mNow + accNow, was: bundleReference(group, mWas + accWas) };
           }
           function syncSelectBtn() {
             selBtn.textContent = selected ? "✓ Selected" : "Select this bundle";
@@ -2871,6 +2951,39 @@
     return timer;
   }
 
+  // Gifts are attached to the selected complete paid bundle, never to a bare main.
+  function renderBundleGifts(ctx) {
+    var wrap = ctx.root.querySelector("[data-cgp-bundle-gifts]");
+    if (!wrap) {
+      wrap = el("div", "cgp-bundle-gifts");
+      wrap.setAttribute("data-cgp-bundle-gifts", "");
+      var before = ctx.root.querySelector("[data-cgp-giftpromo],.cgp-buyrow,[data-cgp-cta]");
+      if (before) before.parentNode.insertBefore(wrap, before); else ctx.root.appendChild(wrap);
+    }
+    var gifts = [], signature = [];
+    ctx.extras.forEach(function(e){
+      if(e.kind !== "bundle") return;
+      (e.gifts || []).filter(function(g){return !g.included;}).forEach(function(g){gifts.push({gift:g,qty:e.qty || 1});signature.push([g.id,e.qty || 1]);});
+    });
+    var key = JSON.stringify([signature,!!ctx.bundleGiftsDeclined]);
+    if(wrap.dataset.key === key) return;
+    wrap.dataset.key=key;wrap.hidden=!gifts.length;wrap.replaceChildren();
+    if(!gifts.length)return;
+    var section=el("div","cgp-free");section.appendChild(el("div","cgp-free__heading","Free gift with this controller bundle"));
+    var list=el("div","cgp-free__list"+(ctx.bundleGiftsDeclined?" is-declined":""));
+    gifts.forEach(function(entry){
+      var g=entry.gift,row=el("div","cgp-free__row"),check=el("span","cgp-check"+(ctx.bundleGiftsDeclined?"":" is-on"));row.appendChild(check);
+      var thumb=el("a","cgp-free__thumb"),img=el("img");thumb.href=g.url;thumb.target="_blank";thumb.rel="noopener";img.src=g.image;img.alt=g.title;img.loading="lazy";thumb.appendChild(img);row.appendChild(thumb);
+      var info=el("div","cgp-free__info"),name=el("a","cgp-free__name",giftQuantityTitle(g.title,entry.qty));name.href=g.url;name.target="_blank";name.rel="noopener";info.appendChild(name);
+      var meta=el("div","cgp-free__meta-row");meta.appendChild(el("span","cgp-free__badge","FREE"));
+      var value=g.compareAtPrice || g.price;
+      row.dataset.giftTitle=g.title;row.dataset.giftUnits=String(entry.qty);row.dataset.giftUnitValue=String(value || 0);
+      if(value)meta.appendChild(el("span","cgp-free__price",money(value*entry.qty,ctx.root.getAttribute("data-currency") || "USD")));info.appendChild(meta);row.appendChild(info);list.appendChild(row);
+    });
+    var label=el("label","cgp-free__row cgp-free__row--decline"),input=el("input","cgp-free__radio");input.type="checkbox";input.checked=!!ctx.bundleGiftsDeclined;
+    input.addEventListener("change",function(){ctx.bundleGiftsDeclined=input.checked;ctx.onChange();});label.appendChild(input);label.appendChild(el("span","cgp-free__decline","No thanks — I don't want this free gift"));list.appendChild(label);section.appendChild(list);wrap.appendChild(section);
+  }
+
   /* ---------- FREE gift: auto-added, locked, 100% off ---------- */
 
   // Requirements used by the locked-restore in reconcile: each entry knows the
@@ -2979,7 +3092,7 @@
         if (selector.checked) opts.onPick(current);
       });
     } else {
-      selector = el("span", "cgp-check is-on is-locked", "✓");
+      selector = el("span", "cgp-check is-on is-locked");
       selector.setAttribute("aria-label", "Free gift (included)");
     }
     row.appendChild(selector);
@@ -3023,17 +3136,14 @@
         select.appendChild(opt);
       });
       select.value = String(chosen.id);
-      // Changing the variant of the currently-picked gift updates the cart plan.
+      // Changing the variant also updates the displayed value, image and links.
       select.addEventListener("change", function () {
+        showVariant(current());
         if (!opts.single || (row.querySelector("input") || {}).checked) {
           opts.onPick(current);
         }
       });
-      // Clicking the dropdown shouldn't toggle the row's radio.
-      select.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      });
+      select.addEventListener("click", function (e) { e.stopPropagation(); });
       info.appendChild(select);
     }
     row.appendChild(info);
@@ -3049,6 +3159,18 @@
       return chosen;
     }
 
+    function showVariant(v) {
+      if (!v) return;
+      if (link) thumb.href = nameEl.href = giftVariantUrl(link, v.id);
+      var source = (v.featured_image && (v.featured_image.src || v.featured_image)) || img;
+      if (source) {
+        if (!im) { im = el("img"); im.alt = data.title; im.loading = "lazy"; thumb.appendChild(im); }
+        im.src = source;
+      }
+      var was = price.querySelector(".cgp-free__was");
+      if (was) was.textContent = money(Math.max(v.price || 0, v.compare_at_price || 0), ctx.currency);
+    }
+    showVariant(chosen);
     // ctx.freeItems / freeReqs are managed centrally by renderFree.rebuild()
     // (via chosenByGroup) so single- and single-item groups stay consistent.
     return current;
@@ -3304,6 +3426,13 @@
         return r.json();
       })
       .then(function (state) {
+        ctx.extras.forEach(function (e) {
+          if (e.kind === "bundle" && (e.unresolvedGifts || []).some(function (g) {
+            return g.included || !ctx.bundleGiftsDeclined;
+          })) {
+            throw new Error("We couldn't confirm a free gift or included item for this bundle. Please refresh the page and try again. Nothing has been added.");
+          }
+        });
         var mainInCart = (state.items || []).some(function (it) {
           return String(it.product_id) === ctx.mainProductId;
         });
@@ -3312,7 +3441,10 @@
         // Plain main(s): the "just the product" default card's quantity, and/or
         // the shared main add-ons attach to (no bundle tag).
         if (plan.mainsForAddons > 0 && mv.id) {
-          items.push({ id: mv.id, quantity: plan.mainsForAddons });
+          var mainItem = { id: mv.id, quantity: plan.mainsForAddons };
+          var mainGiftChoice = declinedGiftProperties(ctx, mv.id);
+          if (mainGiftChoice) mainItem.properties = mainGiftChoice;
+          items.push(mainItem);
         }
         plan.addonItems.forEach(function (it) {
           items.push({
@@ -3355,8 +3487,13 @@
           var bq = b.qty || 1;
           var bundleMainId = b.mainVariantId || mv.id;
           if (bundleMainId) {
-            items.push({ id: bundleMainId, quantity: bq, properties: props() });
+            items.push({ id: bundleMainId, quantity: bq, properties: props(declinedGiftProperties(ctx, bundleMainId, b.bid)) });
           }
+          (b.gifts || []).forEach(function (gift) {
+            var gp={_addon_for:ctx.mainHandle, _cgp_free:"1", _cgp_bundle_gift:"1", _cgp_main:String(bundleMainId), _cgp_requires:[bundleMainId].concat(b.items.map(function(it){return it.id;})).join(",")};
+            if(gift.included){gp._cgp_inc="1";gp._cgp_per="1";gp["Included with"]=b.name;}else gp["Free gift"]="with "+b.name;
+            items.push({id:gift.id,quantity:bq,properties:props(gp)});
+          });
           b.items.forEach(function (it) {
             items.push({
               id: it.id,
@@ -3405,7 +3542,12 @@
           });
         });
 
-        if (!items.length && mv.id) items.push({ id: mv.id, quantity: 1 });
+        if (!items.length && mv.id) {
+          var fallbackItem = { id: mv.id, quantity: 1 };
+          var fallbackGiftChoice = declinedGiftProperties(ctx, mv.id);
+          if (fallbackGiftChoice) fallbackItem.properties = fallbackGiftChoice;
+          items.push(fallbackItem);
+        }
 
         // Resolve any gift entries (by handle) to a variant id + _cgp_gift tag,
         // then drop any that couldn't resolve, before sending the add.
@@ -3425,6 +3567,9 @@
                   })[0] || null;
               }
               if (!v) v = data && firstAvailable(data);
+              if (!v) {
+                throw new Error("We couldn't confirm your selected free gift. Please try again. Nothing has been added.");
+              }
               it.id = v && v.id;
               it.properties = {
                 // Required: tells the discount Function which campaign this
@@ -3494,7 +3639,7 @@
       })
       .then(function () {
         ctx.mainInCart = true; // the main is now in the cart
-        clearSelection(ctx);
+        if (ctx.root.dataset.retainKitSelection !== "true") clearSelection(ctx);
         document.dispatchEvent(new CustomEvent("cgp:addon:added"));
         return refreshCartUI(true); // explicit add → open the drawer
       })
@@ -3710,6 +3855,25 @@
   // Only relevant when the gift product has more than one variant.
   var giftVariantChoice = {};
   var GIFT_DECLINE = "__none__";
+
+  // Private line-item properties survive into the staff order details. The
+  // leading underscore hides them at checkout and in the shop's cart/email
+  // templates. Record an explicit opt-out only, never infer it from no gifts.
+  function declinedGiftProperties(ctx, mainId, bundleId) {
+    var declined = liveCampaigns().some(function (c) {
+      var allowed = c.triggerVariants || [];
+      return !c.included && giftChoice[c.id] === GIFT_DECLINE &&
+        (!allowed.length || allowed.map(String).indexOf(String(mainId)) >= 0);
+    });
+    if (bundleId && ctx.bundleGiftsDeclined) {
+      ctx.extras.forEach(function (e) {
+        if (e.kind === "bundle" && e.bid === bundleId &&
+          ((e.gifts || []).some(function (g) { return !g.included; }) ||
+          (e.unresolvedGifts || []).some(function (g) { return !g.included; }))) declined = true;
+      });
+    }
+    return declined ? { "_KitBundle gift selection": "Customer selected No thanks for optional free gifts." } : null;
+  }
   // Run whenever the shopper changes a gift choice, so the total bar's item
   // count follows (registered by init()).
   var giftChangeFns = [];
@@ -3999,8 +4163,8 @@
           var info = el("div", "cgp-free__info");
           var nameRow = el("div", "cgp-free__name-row");
           var nameEl = el(linkable ? "a" : "span", "cgp-free__name");
-          // Internal parts are often named "#…"; shoppers shouldn't see the "#".
-          nameEl.textContent = String((data && data.title) || h).replace(/^[#\s]+/, "") || h;
+          // Included parts carry the store’s non-standalone marker.
+          nameEl.textContent = (c.included ? "#" : "") + (String((data && data.title) || h).replace(/^[#\s]+/, "") || h);
           if (linkable) {
             nameEl.href = href;
             nameEl.target = "_blank";
@@ -4012,10 +4176,23 @@
           // (updates to the chosen variant when a variant picker is shown).
           var giftPriceSpan = el("span", "cgp-free__price", "");
           function paintGiftValue(v) {
+            if (v) {
+              if (linkable) thumb.href = nameEl.href = giftVariantUrl(href, v.id);
+              var source = (v.featured_image && (v.featured_image.src || v.featured_image)) || img;
+              if (source) {
+                if (!im) {
+                  im = el("img"); im.alt = (data && data.title) || h; im.loading = "lazy"; thumb.appendChild(im);
+                }
+                im.src = source;
+              }
+            }
             var val =
               (v && (v.compare_at_price || v.price)) ||
               (data && (data.compare_at_price || data.price));
-            giftPriceSpan.textContent = val ? money(val, currency) : "";
+            row.dataset.giftTitle = (data && data.title || h).replace(/^[#\s]+/, "");
+            row.dataset.giftUnits = String(giftQtyOf(c, h));
+            row.dataset.giftUnitValue = String(val || 0);
+            if (!c.included) paintCampaignAmount(row, nameEl, giftPriceSpan, root.__cgpGiftUnits || 1, currency);
             giftPriceSpan.style.display = val ? "" : "none";
           }
           paintGiftValue(null);
@@ -4033,7 +4210,7 @@
               el(
                 "span",
                 "cgp-free__badge",
-                giftQtyOf(c, h) > 1 ? "FREE ×" + giftQtyOf(c, h) : "FREE",
+                "FREE",
               ),
             );
             metaRow.appendChild(giftPriceSpan);
@@ -4099,12 +4276,12 @@
                   if (declineInputRef) declineInputRef.checked = false;
                   list.classList.remove("is-declined");
                   syncMulti();
-                  notifyGiftChange();
                 }
               } else if (c.rewardMode !== "all") {
                 selector.checked = true;
                 giftChoice[c.id] = h;
               }
+              notifyGiftChange();
             });
             info.appendChild(vsel);
           }

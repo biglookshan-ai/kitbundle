@@ -239,6 +239,14 @@ function accPercent(group, pid) {
  * @param {RunInput} input
  * @returns {FunctionRunResult}
  */
+/** Exact unit rounding for an explicitly opted-in bundle; other groups retain their existing rules. */
+function roundedBundleValue(group, pct, line, qty) {
+  if (!group?.roundBundlePerUnit) return { percentage: { value: pct.toFixed(1) } };
+  const unit = Math.round(Number(line?.cost?.amountPerQuantity?.amount || 0) * 100);
+  const net = Math.round(unit * (1 - pct / 100));
+  return { fixedAmount: { amount: ((unit - net) * qty / 100).toFixed(2), appliesToEachItem: false } };
+}
+
 function wholeLines(result, input) {
   const byId = new Map();
   for (const l of input?.cart?.lines ?? []) {
@@ -764,10 +772,21 @@ export function compute(input) {
         if (gc && !dealQual.has(gc)) continue; // a free gift of a gift campaign
         if (
           /** @type {any} */ (line)?.cgpFor?.value ||
-          /** @type {any} */ (line)?.cgpGrp?.value ||
           /** @type {any} */ (line)?.cgpFree?.value
         )
           continue;
+        let candidateQty = Number(line?.quantity) || 0;
+        const grp = /** @type {any} */ (line)?.cgpGrp?.value;
+        if (grp) {
+          const group = findBundleById(mainConfigByGrp.get(grp), /** @type {any} */ (line)?.cgpBid?.value);
+          // Explicit opt-in for full-price curated sets. Existing discounted
+          // bundles and all accessory/free lines retain their previous rules.
+          if (!group?.allowMainComboDeal || group.limited?.enabled || (!group.roundBundlePerUnit && clampPercent(group.discountPercent) !== 0) || !groupAllowsVariant(group, /** @type {any} */ (line)?.merchandise?.id)) continue;
+          if (!group.roundBundlePerUnit && (group.accessories || []).some(a => accPercent(group, a.productId) !== 0)) continue;
+          const view = kitView(grp, group);
+          if (!allPresentUnder(group, view.present)) continue;
+          candidateQty = Math.min(candidateQty, kitCount(group, view.mainQty, view.qmap));
+        }
         if (dealQty.has(line.id)) continue; // already took a (better) deal
         const tail = gidTail(/** @type {any} */ (line?.merchandise)?.product?.id);
         if (!ids || !ids.has(tail)) continue;
@@ -780,7 +799,7 @@ export function compute(input) {
         }
         cands.push({
           id: line.id,
-          qty: Number(line?.quantity) || 0,
+          qty: candidateQty,
           cost: Number(/** @type {any} */ (line)?.cost?.amountPerQuantity?.amount) || 0,
         });
       }
@@ -798,6 +817,7 @@ export function compute(input) {
   // 3. Apply.
   /** @type {FunctionRunResult["discounts"]} */
   const discounts = [];
+  const bundleGiftRemaining = new Map();
 
   for (const line of lines) {
     const product = /** @type {any} */ (line?.merchandise)?.product;
@@ -820,6 +840,17 @@ export function compute(input) {
       // on sale (compare-at above its price) → the deal comes on top: "extra".
       const unit = Number(line?.cost?.amountPerQuantity?.amount) || 0;
       const was = Number(/** @type {any} */ (line)?.cost?.compareAtAmountPerQuantity?.amount) || 0;
+      const group = grp && bid ? findBundleById(mainConfigByGrp.get(grp), bid) : null;
+      if (group?.roundBundlePerUnit) {
+        // Keep the existing one-lens/one-main allowance. The extra lens offer
+        // applies to the already discounted main; controllers keep kit pricing.
+        const view = kitView(grp, group), complete = Math.min(lineQty, kitCount(group, view.mainQty, view.qmap));
+        const cents = Math.round(unit * 100), net = Math.round(cents * (1 - clampPercent(group.discountPercent) / 100));
+        const extra = net - Math.round(net * (1 - deal.pct / 100));
+        const amount = (cents - net) * complete + extra * Math.min(deal.qty, complete);
+        if (amount > 0) discounts.push({message: `Bundle + lens deal: extra ${deal.pct}% on main`, targets: [{cartLine: {id: line.id}}], value: {fixedAmount: {amount: (amount / 100).toFixed(2), appliesToEachItem: false}}});
+        continue;
+      }
       discounts.push({
         message: was > unit ? `Combo deal: extra ${deal.pct}%` : `Combo deal ${deal.pct}%`,
         targets: [{ cartLine: { id: line.id, quantity: deal.qty } }],
@@ -872,11 +903,28 @@ export function compute(input) {
             discounts.push({
               message: `Bundle & Save ${pct}%`,
               targets: [{ cartLine: { id: line.id, quantity: qty } }],
-              value: { percentage: { value: pct.toFixed(1) } },
+              value: roundedBundleValue(group, pct, line, qty),
             });
           }
         }
       }
+      continue;
+    }
+
+    // A bundle gift is free only for a complete, correctly configured PAID kit.
+    // Gift lines never complete that kit, and duplicate gift lines share one cap.
+    if (grp && bid && free) {
+      const group = findBundleById(mainConfigByGrp.get(grp), bid);
+      const gift = group && !offGroup(group) && (group.gifts || []).find(g =>
+        g.productId === pid && (!g.variantIds?.length || g.variantIds.map(gidTail).includes(gidTail(line?.merchandise?.id))));
+      if (!gift) continue;
+      const kv = kitView(grp, group);
+      const cap = allPresentUnder(group, kv.present) ? kitCount(group, kv.mainQty, kv.qmap) : 0;
+      const key = grp + "|" + bid + "|" + pid;
+      const left = bundleGiftRemaining.has(key) ? bundleGiftRemaining.get(key) : cap;
+      const qty = Math.min(lineQty, left);
+      bundleGiftRemaining.set(key, left - qty);
+      if (qty > 0) discounts.push({message:"Free gift",targets:[{cartLine:{id:line.id,quantity:qty}}],value:{percentage:{value:"100.0"}}});
       continue;
     }
 
@@ -890,7 +938,15 @@ export function compute(input) {
 
       let best = 0;
       let bestGroup = null;
-      if (lo) {
+      const chosenGroup = bid ? findBundleById(config, bid) : null;
+      if (chosenGroup?.roundBundlePerUnit) {
+        // An opted-in exact-price kit uses its chosen group, never a cheaper
+        // overlapping sibling that happens to share the same controller.
+        const view = kitView(grp, chosenGroup);
+        if (!offGroup(chosenGroup) && groupHasProduct(chosenGroup, pid) && accVariantOk(chosenGroup, pid, /** @type {any} */ (line?.merchandise)?.id) && view.mainQty > 0 && allPresentUnder(chosenGroup, view.present)) {
+          best = clampPercent(chosenGroup.discountPercent);bestGroup = chosenGroup;
+        }
+      } else if (lo) {
         // Limited bundle line: the main node only ever applies the NORMAL price
         // (per-accessory override, else group), and nothing at all when the
         // offer ends ("end" mode). The deep price is the limited node's job.
@@ -934,7 +990,7 @@ export function compute(input) {
       discounts.push({
         message: `Bundle & Save ${best}%`,
         targets: [{ cartLine: { id: line.id, quantity: qty } }],
-        value: { percentage: { value: best.toFixed(1) } },
+        value: roundedBundleValue(bestGroup, best, line, qty),
       });
     } else if (/** @type {any} */ (line)?.cgpFree?.value) {
       // FREE gift: 100% off, ONE unit max per gift product, only if it's a

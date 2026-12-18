@@ -1,0 +1,89 @@
+{
+  "payload": {
+    "export": "run",
+    "target": "purchase.product-discount.run",
+    "input": {
+      "shop": {
+        "localTime": {
+          "date": "2026-12-03"
+        }
+      },
+      "discountNode": {
+        "metafield": null,
+        "giftMeta": null
+      },
+      "cart": {
+        "lines": [
+          {
+            "id": "gid://shopify/CartLine/main",
+            "quantity": 2,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "23.00"
+              },
+              "compareAtAmountPerQuantity": null
+            },
+            "cgpGrp": {
+              "value": "test-kit"
+            },
+            "cgpBid": {
+              "value": "sf-thumb"
+            },
+            "cgpFor": null,
+            "cgpFree": null,
+            "cgpLo": null,
+            "cgpGift": null,
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/11",
+              "product": {
+                "id": "gid://shopify/Product/1",
+                "addonConfig": {
+                  "value": "{\"version\":1,\"groups\":[{\"id\":\"sf-thumb\",\"type\":\"bundle\",\"discountPercent\":0,\"mainVariantIds\":[\"gid://shopify/ProductVariant/11\"],\"accessories\":[{\"productId\":\"gid://shopify/Product/2\",\"variantIds\":[\"gid://shopify/ProductVariant/21\"]}],\"gifts\":[{\"productId\":\"gid://shopify/Product/3\",\"variantIds\":[\"gid://shopify/ProductVariant/31\"]}]}]}"
+                },
+                "giftTrigger": null
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/CartLine/gift",
+            "quantity": 2,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "23.00"
+              },
+              "compareAtAmountPerQuantity": null
+            },
+            "cgpGrp": {
+              "value": "test-kit"
+            },
+            "cgpBid": {
+              "value": "sf-thumb"
+            },
+            "cgpFor": {
+              "value": "smart-fusion"
+            },
+            "cgpFree": {
+              "value": "1"
+            },
+            "cgpLo": null,
+            "cgpGift": null,
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/31",
+              "product": {
+                "id": "gid://shopify/Product/3",
+                "addonConfig": null,
+                "giftTrigger": null
+              }
+            }
+          }
+        ]
+      }
+    },
+    "output": {
+      "discountApplicationStrategy": "ALL",
+      "discounts": []
+    }
+  }
+}

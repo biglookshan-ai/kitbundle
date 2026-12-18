@@ -1,0 +1,180 @@
+{
+  "payload": {
+    "export": "run",
+    "target": "purchase.product-discount.run",
+    "input": {
+      "shop": {
+        "localTime": {
+          "date": "2026-12-03"
+        }
+      },
+      "discountNode": {
+        "metafield": null,
+        "giftMeta": null
+      },
+      "cart": {
+        "lines": [
+          {
+            "id": "gid://shopify/CartLine/lens",
+            "quantity": 1,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "23.00"
+              },
+              "compareAtAmountPerQuantity": null
+            },
+            "cgpGrp": null,
+            "cgpBid": null,
+            "cgpFor": null,
+            "cgpFree": null,
+            "cgpLo": null,
+            "cgpGift": null,
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/99",
+              "product": {
+                "id": "gid://shopify/Product/9",
+                "addonConfig": null,
+                "giftTrigger": {
+                  "value": "[{\"id\":\"lens-deal\",\"kind\":\"deal\",\"pct\":10,\"giftIds\":[\"1\"],\"rewardMode\":\"all\"}]"
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/CartLine/main",
+            "quantity": 2,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "23.00"
+              },
+              "compareAtAmountPerQuantity": null
+            },
+            "cgpGrp": {
+              "value": "test-kit"
+            },
+            "cgpBid": {
+              "value": "sf-thumb"
+            },
+            "cgpFor": null,
+            "cgpFree": null,
+            "cgpLo": null,
+            "cgpGift": null,
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/11",
+              "product": {
+                "id": "gid://shopify/Product/1",
+                "addonConfig": {
+                  "value": "{\"version\":1,\"groups\":[{\"id\":\"sf-thumb\",\"type\":\"bundle\",\"discountPercent\":0,\"mainVariantIds\":[\"gid://shopify/ProductVariant/11\"],\"accessories\":[{\"productId\":\"gid://shopify/Product/2\",\"variantIds\":[\"gid://shopify/ProductVariant/21\"]}],\"gifts\":[{\"productId\":\"gid://shopify/Product/3\",\"variantIds\":[\"gid://shopify/ProductVariant/31\"]}],\"allowMainComboDeal\":true}]}"
+                },
+                "giftTrigger": null
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/CartLine/thumb",
+            "quantity": 2,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "23.00"
+              },
+              "compareAtAmountPerQuantity": null
+            },
+            "cgpGrp": {
+              "value": "test-kit"
+            },
+            "cgpBid": {
+              "value": "sf-thumb"
+            },
+            "cgpFor": {
+              "value": "smart-fusion"
+            },
+            "cgpFree": null,
+            "cgpLo": null,
+            "cgpGift": null,
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/21",
+              "product": {
+                "id": "gid://shopify/Product/2",
+                "addonConfig": null,
+                "giftTrigger": null
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/CartLine/gift",
+            "quantity": 2,
+            "cost": {
+              "amountPerQuantity": {
+                "amount": "23.00"
+              },
+              "compareAtAmountPerQuantity": null
+            },
+            "cgpGrp": {
+              "value": "test-kit"
+            },
+            "cgpBid": {
+              "value": "sf-thumb"
+            },
+            "cgpFor": {
+              "value": "smart-fusion"
+            },
+            "cgpFree": {
+              "value": "1"
+            },
+            "cgpLo": null,
+            "cgpGift": null,
+            "merchandise": {
+              "__typename": "ProductVariant",
+              "id": "gid://shopify/ProductVariant/31",
+              "product": {
+                "id": "gid://shopify/Product/3",
+                "addonConfig": null,
+                "giftTrigger": null
+              }
+            }
+          }
+        ]
+      }
+    },
+    "output": {
+      "discountApplicationStrategy": "ALL",
+      "discounts": [
+        {
+          "message": "Combo deal 10%",
+          "targets": [
+            {
+              "cartLine": {
+                "id": "gid://shopify/CartLine/main"
+              }
+            }
+          ],
+          "value": {
+            "fixedAmount": {
+              "amount": "2.30",
+              "appliesToEachItem": false
+            }
+          }
+        },
+        {
+          "message": "Free gift",
+          "targets": [
+            {
+              "cartLine": {
+                "id": "gid://shopify/CartLine/gift",
+                "quantity": 2
+              }
+            }
+          ],
+          "value": {
+            "percentage": {
+              "value": "100.0"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

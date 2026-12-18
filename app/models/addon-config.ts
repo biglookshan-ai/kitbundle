@@ -19,6 +19,8 @@ export type AddonAccessory = {
    * discount applies. (0 is a valid override = no discount on this item.)
    */
   discountPercent?: number;
+  /** Bundle gift mode: required Included part, hidden from optional gifts. */
+  included?: boolean;
   /**
    * Which variants to OFFER the customer as choices (variant gids). Undefined or
    * empty = offer all variants. When the accessory has >1 offered variant the
@@ -61,7 +63,17 @@ export type AddonGroup = {
   type: "addon" | "bundle" | "free";
   /** 0–100. For a bundle this is the NORMAL price; 100 = free with the main. */
   discountPercent: number;
+  /** Match storefront rounding per unit for precise bundle pricing. */
+  roundBundlePerUnit?: boolean;
+  /** Optional full-kit compare-at price in shop currency major units. */
+  bundleCompareAtPrice?: number;
   accessories: AddonAccessory[];
+  /** Optional gifts, one per complete paid bundle. Never required to complete it. */
+  gifts?: AddonAccessory[];
+  /** Retire the storefront entry while keeping existing carts eligible. */
+  storefrontHidden?: boolean;
+  /** Keep an existing lens combo deal on the main of a zero-discount kit. */
+  allowMainComboDeal?: boolean;
 
   // ---- bundle-only ----
   /**
@@ -160,9 +172,20 @@ export function normalizeCode(raw: unknown): string {
 export function clampPercent(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;
-  // Keep up to 2 decimals so a discount entered via a target PRICE (e.g. an
+  // Keep up to 6 decimals so a discount entered via a target PRICE (e.g. an
   // exact "new price") round-trips closely instead of snapping to whole %.
-  return Math.round(Math.min(100, Math.max(0, n)) * 100) / 100;
+  return Math.round(Math.min(100, Math.max(0, n)) * 1000000) / 1000000;
+}
+
+/** Percent whose per-component penny rounding is closest to the requested total. */
+export function bundlePercentForPrice(prices: number[], target: number): number {
+  const cents = prices.map(n => Math.max(0, Math.round(n * 100)));
+  const wanted = Math.max(0, Math.round(target * 100));
+  const total = (micro: number) => cents.reduce((sum, n) => sum + Math.round(n * (1 - micro / 100000000)), 0);
+  let low = 0, high = 100000000;
+  while (low < high) { const mid = Math.floor((low + high) / 2); if (total(mid) > wanted) low = mid + 1; else high = mid; }
+  if (low > 0 && Math.abs(total(low - 1) - wanted) < Math.abs(total(low) - wanted)) low--;
+  return low / 1000000;
 }
 
 /** Which of the four forms a group currently is. */
@@ -290,6 +313,7 @@ function parseAccessories(raw: any): AddonAccessory[] {
             handle: typeof a.handle === "string" ? a.handle : "",
             title: typeof a.title === "string" ? a.title : "",
           };
+          if (a.included === true) acc.included = true;
           // Keep the override only when explicitly set (0 is valid, "" / null = unset).
           if (a.discountPercent != null && a.discountPercent !== "") {
             const n = Number(a.discountPercent);
@@ -387,6 +411,11 @@ function migrateGroup(g: any): AddonGroup {
   };
 
   if (type === "bundle") {
+    if (g?.roundBundlePerUnit === true) group.roundBundlePerUnit = true;
+    if (Number.isFinite(Number(g?.bundleCompareAtPrice)) && Number(g.bundleCompareAtPrice) > 0) group.bundleCompareAtPrice = Math.round(Number(g.bundleCompareAtPrice) * 100) / 100;
+    const gifts = parseAccessories(g?.gifts);
+    if (gifts.length) group.gifts = gifts;
+    if (typeof g?.coverImage === "string" && g.coverImage) group.coverImage = g.coverImage;
     const limited = parseLimited(g?.limited);
     if (limited) group.limited = limited;
     if (limited?.enabled || (typeof g?.offerId === "string" && g.offerId)) {
@@ -403,6 +432,9 @@ function migrateGroup(g: any): AddonGroup {
   }
 
   if (g?.hideWhenSoldOut) group.hideWhenSoldOut = true;
+  if (g?.hidden) group.hidden = true;
+  if (g?.storefrontHidden) group.storefrontHidden = true;
+  if (g?.allowMainComboDeal) group.allowMainComboDeal = true;
 
   return group;
 }

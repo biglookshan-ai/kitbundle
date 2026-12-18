@@ -1,49 +1,44 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
-name = "KitBundle"
-application_url = "https://addon-discount-production-bb4d.up.railway.app"
-embedded = true
 client_id = "f7b9d6e29086498ce53bd02ed0d8ff44"
-
-[access_scopes]
-# read/write_products: read + write the offer config product metafield.
-# write_discounts: create the automatic discount that activates the Function.
-# read_inventory + read_locations: per-location stock in the Gifts views.
-scopes = "read_products,write_products,write_discounts,read_inventory,read_locations"
-use_legacy_install_flow = false
+name = "KitBundle"
+application_url = "https://kitbundle-cgp-dzvz8efs.sealosgzg.site"
+embedded = true
 
 [webhooks]
 api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/products"
+  topics = [ "products/create", "products/delete", "products/update" ]
 
   [[webhooks.subscriptions]]
   uri = "/webhooks/app/uninstalled"
   topics = [ "app/uninstalled" ]
 
   [[webhooks.subscriptions]]
-  uri = "/webhooks/app/scopes_update"
-  topics = [ "app/scopes_update" ]
-
-  # Gifts: keep product gift stamps in step with tag / brand / type /
-  # collection changes.
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/products"
-  topics = [ "products/create", "products/update", "products/delete" ]
-
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/collections"
-  topics = [ "collections/update", "collections/delete" ]
-
-  [[webhooks.subscriptions]]
   uri = "/webhooks/compliance"
   compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
 
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/app/scopes_update"
+  topics = [ "app/scopes_update" ]
+
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/collections"
+  topics = [ "collections/delete", "collections/update" ]
+
+[access_scopes]
+# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
+scopes = "read_inventory,read_inventory_shipments,read_inventory_transfers,read_locations,read_products,write_discounts,write_draft_orders,write_products"
+use_legacy_install_flow = false
+
 [auth]
 redirect_urls = [
-  "https://addon-discount-production-bb4d.up.railway.app/auth/callback",
-  "https://addon-discount-production-bb4d.up.railway.app/auth/shopify/callback",
-  "https://addon-discount-production-bb4d.up.railway.app/api/auth/callback"
+  "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/auth/callback",
+  "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/auth/shopify/callback",
+  "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/api/auth/callback"
 ]
 
-[build]
-# Pinned to the Railway-hosted app; local `shopify app dev` must not rewrite it.
-automatically_update_urls_on_dev = false
+[network_access]
+allowed_sources = [ "https://kitbundle-cgp-dzvz8efs.sealosgzg.site" ]

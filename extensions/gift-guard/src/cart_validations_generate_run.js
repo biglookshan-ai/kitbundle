@@ -69,7 +69,7 @@ export function cartValidationsGenerateRun(input) {
   const today = input?.shop?.localTime?.date ?? "";
 
   // Gift-only products in the cart: tail → { units, title, with }.
-  /** @type {Map<string, {units: number, title: string, with: string}>} */
+  /** @type {Map<string, {units: number, title: string, with: string, bundleOnly: boolean}>} */
   const giftOnly = new Map();
   for (const line of lines) {
     const product = /** @type {any} */ (line?.merchandise)?.product;
@@ -87,6 +87,7 @@ export function cartValidationsGenerateRun(input) {
       // Internal parts are often named "#…"; shoppers shouldn't see the "#".
       title: String(product.title || "This item").replace(/^[#\s]+/, "") || "This item",
       with: String(/** @type {any} */ (info).with || "a qualifying product"),
+      bundleOnly: !!(/** @type {any} */ (info).bundleOnly),
     };
     cur.units += Number(line?.quantity) || 0;
     giftOnly.set(tail, cur);
@@ -126,10 +127,36 @@ export function cartValidationsGenerateRun(input) {
     const qty = Number(line?.quantity) || 0;
     for (const e of overlapWinners(valid)) {
       for (const t of (Array.isArray(e.giftIds) ? e.giftIds : []).map(String)) {
-        if (!giftOnly.has(t)) continue;
+        if (!giftOnly.has(t) || giftOnly.get(t)?.bundleOnly) continue;
         allowed.set(t, (allowed.get(t) ?? 0) + qty * giftQtyOf(e, t));
       }
     }
+  }
+
+  // Included bundle parts qualify only with the complete saved paid kit.
+  const bundleLines = /** @type {any[]} */ (lines);
+  const counted = new Set();
+  /** @type {(l:any, key:string)=>string} */
+  const attr = (l, key) => l?.[key]?.value || "";
+  /** @type {(l:any)=>boolean} */
+  const paid = l => !attr(l,"cgpGift") && !attr(l,"cgpFree");
+  /** @type {(ids:any, vid:any)=>boolean} */
+  const offered = (ids, vid) => !ids?.length || ids.map(gidTail).includes(gidTail(vid));
+  for (const main of bundleLines) {
+    if (!paid(main) || attr(main,"cgpFor")) continue;
+    const grp=attr(main,"cgpGrp"),bid=attr(main,"cgpBid"),product=main?.merchandise?.product;
+    if(!grp || !bid || !product?.addonConfig?.value) continue;
+    let config;try{config=JSON.parse(product.addonConfig.value);}catch{continue;}
+    const group=(config.groups || []).find(g=>g.id===bid && g.type==="bundle" && !g.archived && !g.hidden);
+    if(!group || !offered(group.mainVariantIds,main.merchandise.id)) continue;
+    const key=product.id+"|"+grp+"|"+bid;if(counted.has(key))continue;counted.add(key);
+    /** @type {(l:any)=>boolean} */
+    const matching=l=>paid(l) && attr(l,"cgpGrp")===grp && attr(l,"cgpBid")===bid;
+    let cap=bundleLines.reduce((n,l)=>n+(matching(l) && !attr(l,"cgpFor") && l?.merchandise?.product?.id===product.id && offered(group.mainVariantIds,l.merchandise.id)?Number(l.quantity)||0:0),0);
+    if(!(group.accessories || []).length)continue;
+    for(const a of group.accessories){const qty=bundleLines.reduce((n,l)=>n+(matching(l) && attr(l,"cgpFor") && l?.merchandise?.product?.id===a.productId && offered(a.variantIds,l.merchandise.id)?Number(l.quantity)||0:0),0);cap=Math.min(cap,qty);}
+    if(cap<=0)continue;
+    for(const part of group.gifts || []){const tail=gidTail(part.productId);if(part.included && giftOnly.has(tail))allowed.set(tail,(allowed.get(tail)||0)+cap);}
   }
 
   const errors = [];

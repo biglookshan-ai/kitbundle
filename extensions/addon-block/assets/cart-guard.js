@@ -27,6 +27,7 @@
   var again = false;
   var lastCart = null;
   var origFetch = window.fetch;
+  var bundleConfigs = {}; // saved complete-kit requirements for Included parts
   var stamps = {}; // product handle → gift_trigger entries ([] = none)
   var TTL = 10 * 60 * 1000;
 
@@ -86,6 +87,12 @@
         return [];
       });
   }
+  function loadBundleConfigs(cart) {
+    var root=document.querySelector('[data-cgp-addon][data-product-handle]'),node=root && root.querySelector('[data-cgp-config]');
+    if(node){try{bundleConfigs[root.dataset.productHandle]=JSON.parse(node.textContent);}catch(e){}}
+    var handles=[];(cart.items || []).forEach(function(it){var p=props(it);if(isMain(it) && p._cgp_grp && p._cgp_bid && it.handle && !bundleConfigs[it.handle] && handles.indexOf(it.handle)<0)handles.push(it.handle);});
+    return Promise.all(handles.map(function(h){return origFetch('/products/'+encodeURIComponent(h)).then(function(r){return r.ok?r.text():'';}).then(function(html){var m=/<script[^>]*data-cgp-config[^>]*>([\s\S]*?)<\/script>/.exec(html);try{bundleConfigs[h]=m?JSON.parse(m[1]):{groups:[]};}catch(e){bundleConfigs[h]={groups:[]};}}).catch(function(){bundleConfigs[h]={groups:[]};});}));
+  }
   function loadStamps(cart) {
     var need = [];
     (cart.items || []).forEach(function (it) {
@@ -100,7 +107,7 @@
           stamps[h] = v;
         });
       }),
-    );
+    ).then(function(){return loadBundleConfigs(cart);});
   }
 
   /* ---------- Campaign rules (same as the discount / checkout rule) ---------- */
@@ -181,7 +188,7 @@
   // adds the customer's gift picks (or "No thanks") itself.
   function pageVids() {
     if (!document.querySelector("script[data-cgp-gifts]")) return [];
-    var m = window.ShopifyAnalytics && ShopifyAnalytics.meta && ShopifyAnalytics.meta.product;
+    var m = window.ShopifyAnalytics && window.ShopifyAnalytics.meta && window.ShopifyAnalytics.meta.product;
     return m && m.variants
       ? m.variants.map(function (v) {
           return String(v.id);
@@ -228,7 +235,7 @@
       if (l.p._cgp_gift && l.p._cgp_main) brought[String(l.p._cgp_main)] = 1;
     });
     lines.forEach(function (l) {
-      if (l.p._cgp_gift || l.p._addon_for || l.p._cgp_free) return;
+      if (l.p._cgp_gift || l.p._addon_for || l.p._cgp_free || l.p["_KitBundle gift selection"]) return;
       if (brought[l.id] || own.indexOf(l.id) >= 0) return;
       pending[l.id] = (pending[l.id] || 0) + l.q;
     });
@@ -302,6 +309,39 @@
         n++;
       }
     });
+    // Bundle gifts have an independent complete-kit cap. Client requirements
+    // only drive cleanup; the discount Function validates the saved server config.
+    var bundleLeft = {};
+    items.forEach(function(it){
+      var p=props(it);if(!p._cgp_bundle_gift)return;
+      var ids=String(p._cgp_requires || "").split(",").filter(Boolean);
+      var cap=ids.length && p._cgp_grp && p._cgp_bid ? Infinity : 0;
+      ids.forEach(function(id){
+        var qty=items.reduce(function(n,x){var xp=props(x);return n+(String(x.variant_id)===id && xp._cgp_grp===p._cgp_grp && xp._cgp_bid===p._cgp_bid && !xp._cgp_free && !xp._cgp_gift ? x.quantity : 0);},0);
+        cap=Math.min(cap,qty);
+      });
+      var key=p._cgp_grp+"|"+p._cgp_bid+"|"+it.product_id;
+      var left=key in bundleLeft?bundleLeft[key]:cap;
+      var target=Math.min(it.quantity,left);bundleLeft[key]=left-target;
+      if(it.quantity!==target){updates[it.key]=target;n++;}
+    });
+    // Included bundle parts are not optional gifts. Refill missing parts even
+    // in an older cart, and cap them to the saved, complete paid group.
+    var bundleNeeds={},counted={};
+    function offered(ids,id){return !ids || !ids.length || ids.map(function(x){return String(x).split('/').pop();}).indexOf(String(id))>=0;}
+    items.forEach(function(main){
+      var mp=props(main),config=bundleConfigs[main.handle],key=mp._cgp_grp+'|'+mp._cgp_bid;
+      if(!isMain(main) || !mp._cgp_grp || !mp._cgp_bid || !config || counted[key])return;
+      var group=(config.groups || []).filter(function(g){return g.id===mp._cgp_bid && g.type==='bundle' && !g.archived && !g.hidden;})[0];
+      if(!group || !offered(group.mainVariantIds,main.variant_id) || !(group.accessories || []).length)return;counted[key]=true;
+      function matching(x){var p=props(x);return p._cgp_grp===mp._cgp_grp && p._cgp_bid===mp._cgp_bid && !p._cgp_gift && !p._cgp_free;}
+      var cap=items.reduce(function(n,x){return n+(matching(x) && isMain(x) && String(x.product_id)===String(main.product_id) && offered(group.mainVariantIds,x.variant_id)?x.quantity:0);},0);
+      group.accessories.forEach(function(a){var pid=String(a.productId).split('/').pop(),q=items.reduce(function(n,x){return n+(matching(x) && props(x)._addon_for && String(x.product_id)===pid && offered(a.variantIds,x.variant_id)?x.quantity:0);},0);cap=Math.min(cap,q);});
+      if(cap<=0)return;
+      (group.gifts || []).filter(function(g){return g.included;}).forEach(function(g){var pid=String(g.productId).split('/').pop();bundleNeeds[key+'|'+pid]={gid:pid,handle:g.handle,allowed:(g.variantIds || []).map(function(v){return String(v).split('/').pop();}),qty:cap,mainHandle:main.handle,grp:mp._cgp_grp,bid:mp._cgp_bid,main:String(main.variant_id),label:group.title,requires:[String(main.variant_id)].concat(group.accessories.map(function(a){var pid=String(a.productId).split('/').pop();return String(items.filter(function(x){return matching(x) && String(x.product_id)===pid && offered(a.variantIds,x.variant_id);})[0].variant_id);})).join(',')};});
+    });
+    items.forEach(function(it){var p=props(it);if(!p._cgp_inc || !p._cgp_bundle_gift)return;var k=p._cgp_grp+'|'+p._cgp_bid+'|'+it.product_id,w=bundleNeeds[k],target=w && !w.seen && offered(w.allowed,it.variant_id)?w.qty:0;if(w && target)w.seen=true;if(it.quantity!==target){updates[it.key]=target;n++;}});
+    var bundleParts=Object.keys(bundleNeeds).map(function(k){return bundleNeeds[k];}).filter(function(w){return !w.seen;});
     var adds = Object.keys(want)
       .map(function (k) {
         return want[k];
@@ -354,7 +394,7 @@
         gifts.push({ camp: e.id, main: v, list: list, k: k, units: added, label: label(it), until: e.endsLabel || "" });
       });
     });
-    return { updates: n ? updates : null, adds: adds, gifts: gifts };
+    return { updates: n ? updates : null, adds: adds, gifts: gifts, bundleParts: bundleParts };
   }
 
   /* ---------- Applying + re-rendering the theme's cart ---------- */
@@ -458,10 +498,10 @@
         return post("/cart/update.js", { updates: pl.updates });
       });
     }
-    if (pl.adds.length || pl.gifts.length) {
+    if (pl.adds.length || pl.gifts.length || pl.bundleParts.length) {
       steps = steps
         .then(function (st) {
-          return Promise.all([Promise.all(pl.adds.map(variantFor)), giftItems(pl)]).then(function (res) {
+          return Promise.all([Promise.all(pl.adds.map(variantFor)), giftItems(pl), Promise.all(pl.bundleParts.map(variantFor))]).then(function (res) {
             var ids = res[0];
             var items = res[1].slice();
             pl.adds.forEach(function (w, i) {
@@ -478,6 +518,7 @@
                 },
               });
             });
+            pl.bundleParts.forEach(function(w,i){if(!res[2][i])return;items.push({id:res[2][i],quantity:w.qty,properties:{_cgp_grp:w.grp,_cgp_bid:w.bid,_addon_for:w.mainHandle,_cgp_free:'1',_cgp_bundle_gift:'1',_cgp_inc:'1',_cgp_per:'1',_cgp_main:w.main,_cgp_requires:w.requires,'Included with':w.label}});});
             if (!items.length) return st;
             changed = true;
             return post("/cart/add.js", { items: items });
@@ -565,10 +606,10 @@
       q.appendChild(qs);
     }
     if (qs && qs.textContent !== (n > 1 ? "× " + n : "")) qs.textContent = n > 1 ? "× " + n : "";
-    // Internal part names start with "#": shoppers shouldn't see it.
+    // The store identifies every non-standalone Included item with a leading #.
     var nm = row.querySelector(".cart-item__name");
-    if (nm && nm.childNodes.length === 1 && /^\s*#/.test(nm.textContent)) {
-      nm.textContent = nm.textContent.replace(/^\s*#\s*/, "");
+    if (nm && nm.childNodes.length === 1 && !/^\s*#/.test(nm.textContent)) {
+      nm.textContent = "#" + nm.textContent.trim();
     }
     Array.prototype.forEach.call(row.querySelectorAll('a[href*="/products/"]'), function (a) {
       var m = /variant=(\d+)/.exec(a.getAttribute("href") || "");
@@ -603,7 +644,7 @@
       if (!(p._cgp_inc || p["Included with"]) || !p._cgp_main) return;
       var mi = -1;
       items.forEach(function (m, j) {
-        if (mi < 0 && isMain(m) && String(m.variant_id) === String(p._cgp_main)) mi = j;
+        if (mi < 0 && isMain(m) && String(m.variant_id) === String(p._cgp_main) && (!p._cgp_bundle_gift || (props(m)._cgp_grp===p._cgp_grp && props(m)._cgp_bid===p._cgp_bid))) mi = j;
       });
       if (mi < 0) return;
       ["CartDrawer-Item-", "CartItem-"].forEach(function (prefix) {
@@ -626,6 +667,42 @@
   // The theme changes one line (`line` = row number, or `id`). If that's a
   // main product with parts, change the parts in the same request, so the
   // cart never shows them out of step; a part on its own can't be changed.
+  function campaignQuantityUpdates(items, main, quantity) {
+    var updates = {}, pools = new Map(), id = String(main.variant_id);
+    var units = 0, accepted = 0;
+    items.forEach(function (line) {
+      var p = props(line);
+      if (isMain(line) && String(line.variant_id) === id) {
+        var count = line.key === main.key ? quantity : line.quantity;
+        units += count;
+        if (!p["_KitBundle gift selection"]) accepted += count;
+      }
+      if (!p._cgp_gift || String(p._cgp_main) !== id || p._cgp_bundle_gift) return;
+      var key = JSON.stringify([p._cgp_gift, id, line.product_id, !!p._cgp_inc]);
+      if (!pools.has(key)) pools.set(key, []);
+      pools.get(key).push(line);
+    });
+    var offers = liveFor(main, id);
+    pools.forEach(function (lines) {
+      var first = lines[0], p = props(first), per = Math.max(1, parseInt(p._cgp_per, 10) || 1);
+      var total = lines.reduce(function (sum, line) { return sum + line.quantity; }, 0);
+      var delta = props(main)["_KitBundle gift selection"] ? 0 : quantity - main.quantity;
+      // Grow an existing gift selection by the change, within the accepted-unit allowance.
+      // A refused purchase cannot acquire gifts from another main of the same variant.
+      var target = p._cgp_inc ? units * per : Math.min(accepted * per, Math.max(0, total + delta * per));
+      // All-gifts campaigns have a known exact entitlement, including in an older short cart.
+      var offer = offers.find(function (offer) { return offer.id === p._cgp_gift; });
+      if (!p._cgp_inc && offer && offer.rewardMode === "all") target = accepted * per;
+      var remaining = target;
+      lines.forEach(function (line, index) {
+        var count = index === lines.length - 1 ? remaining : Math.min(line.quantity, remaining);
+        if (count !== line.quantity) updates[line.key] = count;
+        remaining -= count;
+      });
+    });
+    return updates;
+  }
+  window.CGPKitBundleCart = Object.assign(window.CGPKitBundleCart || {}, { campaignQuantityUpdates: campaignQuantityUpdates });
   function bundleUpdates(cart, body) {
     var items = cart.items || [];
     var it = body.line
@@ -643,25 +720,23 @@
       }, 0);
     };
     var up = {};
+    if (p._cgp_inc && p._cgp_bundle_gift) {
+      var cap=Infinity,ids=String(p._cgp_requires || '').split(',').filter(Boolean);if(!ids.length)cap=0;
+      ids.forEach(function(id){cap=Math.min(cap,items.reduce(function(n,x){var xp=props(x);return n+(String(x.variant_id)===id && xp._cgp_grp===p._cgp_grp && xp._cgp_bid===p._cgp_bid && !xp._cgp_free && !xp._cgp_gift?x.quantity:0);},0));});up[it.key]=cap;return up;
+    }
     if (p._cgp_inc && p._cgp_main) {
       up[it.key] = units(p._cgp_main) * Math.max(1, parseInt(p._cgp_per, 10) || 1);
       return up;
     }
     if (!isMain(it)) return null;
-    var u = units(it.variant_id, it, q);
     var n = 0;
-    var seenGift = {};
-    items.forEach(function (x) {
-      var xp = props(x);
-      if (!xp._cgp_gift || String(xp._cgp_main) !== String(it.variant_id)) return;
-      var per = Math.max(1, parseInt(xp._cgp_per, 10) || 1);
-      // Included parts and free gifts follow the main, up and down (user 11/11: the cart shows a gift's quantity, it
-      // has no box of its own). The same gift on two lines (different labels): the first line carries it, the rest go.
-      var gk = (xp._cgp_gift || "") + "|" + xp._cgp_main + "|" + x.product_id;
-      up[x.key] = seenGift[gk] ? 0 : u * per;
-      seenGift[gk] = 1;
-      n++;
-    });
+    // A complete bundle's main quantity control changes its paid components and
+    // optional gift together. Direct accessory removal still breaks the kit.
+    if(p._cgp_grp && p._cgp_bid && items.some(function(x){return props(x)._cgp_bundle_gift && props(x)._cgp_grp===p._cgp_grp;})) {
+      items.forEach(function(x){var xp=props(x);if(xp._cgp_grp===p._cgp_grp && xp._cgp_bid===p._cgp_bid){up[x.key]=q;n++;}});
+    }
+    var gifts = campaignQuantityUpdates(items, it, q);
+    Object.keys(gifts).forEach(function (key) { up[key] = gifts[key]; n++; });
     if (!n) return null;
     up[it.key] = q;
     return up;

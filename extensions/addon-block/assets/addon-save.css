@@ -984,22 +984,12 @@ a.cgp-free__name:hover {
   color: #c0341d;
 }
 /* Stock status colours — match the Stock Availability section's badge defaults. */
-.cgp-stk--green {
-  background: #b5ee87;
-  color: #1d222c;
-}
-.cgp-stk--yellow {
-  background: #fae541;
-  color: #1d222c;
-}
-.cgp-stk--red {
-  background: #e3625e;
-  color: #1d222c;
-}
-.cgp-stk--blue {
-  background: #61a8ea;
-  color: #1d222c;
-}
+[data-cgp-stock]:empty, [data-cgp-modal-stock]:empty { display: none; }
+.cgp-stk--green { background: #E3F3E7; color: #137333; }
+.cgp-stk--yellow { background: #FFF1CC; color: #8A5A00; }
+.cgp-stk--red { background: #FCE8E6; color: #9E3423; }
+.cgp-stk--blue { background: #E3ECFF; color: #1F4FBF; }
+.cgp-stk--pre { background: #F1ECFF; color: #594280; }
 .cgp-stk--grey {
   background: #989ca4;
   color: #1d222c;

@@ -87,7 +87,7 @@ export async function saveConfig(
 ): Promise<{ ok: boolean; userErrors: string[] }> {
   const hasGroups = config.groups.length > 0;
   const hasLiveOffer = config.groups.some(
-    (g) => !g.archived && !g.hidden && g.accessories.length > 0,
+    (g) => !g.archived && !g.hidden && !g.storefrontHidden && g.accessories.length > 0,
   );
 
   // Search tags that were present before this save (to prune ones now removed).
@@ -225,7 +225,7 @@ const TAG_PREFIX = "kb ";
 function searchTagsFromConfig(config: AddonConfig): string[] {
   const out: string[] = [];
   for (const g of config.groups) {
-    if (g.archived || g.hidden) continue;
+    if (g.archived || g.hidden || g.storefrontHidden) continue;
     if (g.code) out.push(TAG_PREFIX + g.code);
     if (isKitForm(groupForm(g)) && g.title) out.push(TAG_PREFIX + g.title);
   }
@@ -260,7 +260,7 @@ async function writeBundleCards(
   config: AddonConfig,
 ): Promise<void> {
   const kits = config.groups.filter(
-    (g) => !g.archived && !g.hidden && groupBucket(g) === "bundle",
+    (g) => !g.archived && !g.hidden && !g.storefrontHidden && groupBucket(g) === "bundle",
   );
   if (kits.length === 0) {
     await deleteBundleCards(admin, product.id);
@@ -269,18 +269,19 @@ async function writeBundleCards(
   const ids = new Set<string>([product.id]);
   for (const g of kits) for (const a of g.accessories) ids.add(a.productId);
 
-  const { prices, info } = await fetchProductPrices(admin, [...ids]);
+  const { prices, info, variants, compareAt: originals } = await fetchProductPrices(admin, [...ids]);
   const toCents = (n: number) => Math.round(n * 100);
-  const mainPrice = Number(prices[product.id]) || 0;
 
   const cards = kits.map((g) => {
     const pct = clampPercent(g.discountPercent);
-    const accTotal = g.accessories.reduce(
-      (s, a) => s + (Number(prices[a.productId]) || 0),
-      0,
-    );
-    const compareAt = toCents(mainPrice + accTotal); // minor units (cents)
-    const price = Math.round(compareAt * (1 - pct / 100)); // minor units (cents)
+    const rep = (pid: string, allowed?: string[]) => {
+      const all=variants[pid] || [], v=(allowed?.length ? all.filter(x => allowed.includes(x.id)) : all)[0];
+      const now=v?.price ?? (Number(prices[pid]) || 0);
+      return {now,was:Math.max(now,v?.compareAt ?? (Number(originals[pid]) || now))};
+    };
+    const components=[rep(product.id,g.mainVariantIds),...g.accessories.map(a => rep(a.productId,a.variantIds))];
+    const compareAt = components.reduce((s,x) => s + toCents(x.was),0);
+    const price = components.reduce((s,x) => s + Math.round(toCents(x.now) * (1-pct/100)),0);
     const images = g.accessories
       .map((a) => info[a.productId]?.image)
       .filter(Boolean);

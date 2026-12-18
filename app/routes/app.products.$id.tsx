@@ -27,6 +27,7 @@ import {
   newOfferId,
   normalizeCode,
   clampPercent,
+  bundlePercentForPrice,
   displayCode,
   formLabel,
   effectiveAccessoryPercent,
@@ -90,7 +91,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     .filter((n: { url: string }) => !!n.url);
   const ids = [
     product.id,
-    ...config.groups.flatMap((g) => g.accessories.map((a) => a.productId)),
+    ...config.groups.flatMap((g) => g.accessories.concat(g.gifts || []).map((a) => a.productId)),
   ];
   const { prices, compareAt, variants, info, inventory, currency } =
     await fetchProductPrices(admin, ids);
@@ -205,12 +206,13 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   // handle changes) so the editor and the storefront (which fetches by handle)
   // stay correct.
   const accIds = parsed.groups.flatMap((g) =>
-    g.accessories.map((a) => a.productId),
+    g.accessories.concat(g.gifts || []).map((a) => a.productId),
   );
   if (accIds.length) {
     const { info } = await fetchProductPrices(admin, accIds);
     parsed.groups = parsed.groups.map((g) => ({
       ...g,
+      gifts: g.gifts?.map((a) => { const m = info[a.productId]; return m ? {...a, title:m.title || a.title, handle:m.handle || a.handle} : a; }),
       accessories: g.accessories.map((a) => {
         const m = info[a.productId];
         return m
@@ -220,6 +222,15 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     }));
   }
 
+  for (const group of parsed.groups) {
+    if (group.type !== "bundle") { delete group.gifts; continue; }
+    const gifts = group.gifts || [];
+    const ids = new Set<string>();
+    if (gifts.length > 10 || gifts.some(g => !g.productId || !g.handle || g.productId === productId || group.accessories.some(a => a.productId === g.productId) || ids.has(g.productId) || !ids.add(g.productId))) {
+      return {ok:false,error:"Bundle gifts must be distinct products, separate from the main and paid accessories (maximum 10)."};
+    }
+    group.gifts = gifts.map(({discountPercent: _ignored, ...gift}) => gift);
+  }
   const result = await saveConfig(admin, session.shop, product, parsed);
   if (!result.ok) {
     return { ok: false, error: result.userErrors.join("; ") };
@@ -430,7 +441,7 @@ export default function ProductConfig() {
   }, []);
 
   const pickAccessories = useCallback(
-    async (groupId: string, existing: AddonAccessory[]) => {
+    async (groupId: string, existing: AddonAccessory[], target: "accessories" | "gifts" = "accessories") => {
       const picked = await shopify.resourcePicker({
         type: "product",
         action: "select",
@@ -473,6 +484,7 @@ export default function ProductConfig() {
           if (prior?.discountPercent != null)
             acc.discountPercent = prior.discountPercent;
           if (prior?.variantIds) acc.variantIds = prior.variantIds;
+          if (prior?.included) acc.included = true;
           return acc;
         });
       if (Object.keys(captured).length) {
@@ -482,7 +494,7 @@ export default function ProductConfig() {
         setVariantMap((prev) => ({ ...prev, ...capturedVars }));
       }
       setInfoMap((prev) => ({ ...prev, ...capturedInfo }));
-      updateGroup(groupId, { accessories });
+      updateGroup(groupId, { [target]: accessories });
     },
     [shopify, product.id, updateGroup],
   );
@@ -685,6 +697,7 @@ export default function ProductConfig() {
                   onPickAccessories={() =>
                     pickAccessories(group.id, group.accessories)
                   }
+                  onPickGifts={() => pickAccessories(group.id, group.gifts || [], "gifts")}
                   onRemoveAccessory={(pid) => removeAccessory(group.id, pid)}
                   onUpdateAccessory={(pid, patch) =>
                     updateAccessory(group.id, pid, patch)
@@ -929,6 +942,7 @@ function GroupCard({
   onChange,
   onArchive,
   onPickAccessories,
+  onPickGifts,
   onRemoveAccessory,
   onUpdateAccessory,
 }: {
@@ -951,6 +965,7 @@ function GroupCard({
   onChange: (patch: Partial<AddonGroup>) => void;
   onArchive: () => void;
   onPickAccessories: () => void;
+  onPickGifts: () => void;
   onRemoveAccessory: (productId: string) => void;
   onUpdateAccessory: (productId: string, patch: Partial<AddonAccessory>) => void;
 }) {
@@ -1042,8 +1057,8 @@ function GroupCard({
 
   // ---- Collapsed summary values ----
   const bundlePct = clampPercent(group.discountPercent);
-  const summaryNow = bundleTotalNow * (1 - bundlePct / 100);
-  const summaryOrig = bundleLines.reduce((s, l) => s + l.orig, 0);
+  const summaryNow = group.roundBundlePerUnit ? bundleLines.reduce((sum, l) => sum + Math.round(l.now * 100 * (1 - bundlePct / 100)) / 100, 0) : bundleTotalNow * (1 - bundlePct / 100);
+  const summaryOrig = group.bundleCompareAtPrice || bundleLines.reduce((s, l) => s + l.orig, 0);
   const summaryOffPct =
     summaryOrig > summaryNow + 0.005
       ? Math.round(((summaryOrig - summaryNow) / summaryOrig) * 100)
@@ -1276,6 +1291,8 @@ function GroupCard({
               ) : null}
 
               {/* Deep-link (bundle only): just the link + a "?" for how to use it. */}
+              {isBundle ? <Checkbox label="Hide the storefront entry; keep existing carts eligible" checked={!!group.storefrontHidden} onChange={v=>onChange({storefrontHidden:v})} /> : null}
+              {isBundle ? <Checkbox label="Keep existing combo deals on the main product when this complete bundle has no extra discount" checked={!!group.allowMainComboDeal} onChange={v=>onChange({allowMainComboDeal:v})} /> : null}
               {isBundle ? (
                 <LField
                   text="Search deep-link"
@@ -1539,6 +1556,18 @@ function GroupCard({
             </>
           ) : null}
 
+          {isBundle && tab === 1 ? (
+            <div className="kb-box" style={{marginTop:16}}>
+              <div className="kb-between"><strong>Free gifts with this complete bundle</strong><Btn size="tiny" onClick={onPickGifts}>Choose gifts</Btn></div>
+              <p className="kb-sub">One of each selected gift per complete paid bundle. Missing or incorrect paid items do not qualify. Gifts do not change the bundle price.</p>
+              {(group.gifts || []).map(g => <div key={g.productId} style={{marginTop:12}}>
+                <div className="kb-between"><span>{g.title}</span><Btn size="tiny" onClick={() => onChange({gifts:(group.gifts || []).filter(x => x.productId !== g.productId)})}>Remove</Btn></div>
+                <label className="kb-inline kb-small" style={{marginTop:8}}><input type="checkbox" checked={!!g.included} onChange={e => onChange({gifts:(group.gifts || []).map(x => x.productId === g.productId ? {...x,included:e.target.checked || undefined} : x)})} /> Included with the bundle (always added, hidden from optional gifts)</label>
+                {(variants[g.productId] || []).length > 1 ? <VariantChips all={variants[g.productId]} selected={g.variantIds} onChange={ids => onChange({gifts:(group.gifts || []).map(x => x.productId === g.productId ? {...x,variantIds:ids} : x)})} /> : null}
+              </div>)}
+            </div>
+          ) : null}
+
           {/* ---- PRICE TAB (bundle) ---- */}
           {isBundle && tab === 2 ? (
             group.accessories.length > 0 && haveAllPrices ? (
@@ -1734,15 +1763,19 @@ function DiscountCalc({
   price,
   percent,
   onChangePercent,
+  onChangePrice,
+  roundedPrice,
 }: {
   price: number;
   percent: number;
   onChangePercent: (pct: number) => void;
+  onChangePrice?: (price: number) => void;
+  roundedPrice?: number;
 }) {
   type Field = "price" | "disc" | "save";
   const [active, setActive] = useState<Field | null>(null);
   const [draft, setDraft] = useState("");
-  const newPrice = price * (1 - percent / 100);
+  const newPrice = roundedPrice ?? price * (1 - percent / 100);
   const save = price - newPrice;
   const disp: Record<Field, string> = {
     price: newPrice.toFixed(2),
@@ -1757,6 +1790,7 @@ function DiscountCalc({
     const num = Number(v);
     if (!Number.isFinite(num)) return;
     const clampAmt = (n: number) => Math.min(Math.max(n, 0), price);
+    if (onChangePrice && f !== "disc") { onChangePrice(f === "price" ? clampAmt(num) : price - clampAmt(num)); return; }
     let pct = percent;
     if (f === "price") pct = price > 0 ? ((price - clampAmt(num)) / price) * 100 : 0;
     else if (f === "save") pct = price > 0 ? (clampAmt(num) / price) * 100 : 0;
@@ -1806,10 +1840,10 @@ function BundleTotals({
   currency: string;
   onChange: (patch: Partial<AddonGroup>) => void;
 }) {
-  const totalOrig = lines.reduce((s, l) => s + l.orig, 0); // Σ MSRP
+  const totalOrig = group.bundleCompareAtPrice || lines.reduce((s, l) => s + l.orig, 0); // Σ MSRP
   const totalNow = lines.reduce((s, l) => s + l.now, 0); // Σ current selling
   const pct = clampPercent(group.discountPercent); // our bundle discount
-  const bundlePrice = totalNow * (1 - pct / 100);
+  const bundlePrice = group.roundBundlePerUnit ? lines.reduce((sum, l) => sum + Math.round(l.now * 100 * (1 - pct / 100)) / 100, 0) : totalNow * (1 - pct / 100);
   const totalSave = totalOrig - bundlePrice; // vs original
   const savePct = totalOrig > 0 ? (totalSave / totalOrig) * 100 : 0;
   // Reasonableness check: the kit's TOTAL discount vs its best single item's own
@@ -1857,6 +1891,9 @@ function BundleTotals({
 
       <div className="kb-divider" style={{ margin: "2px 0" }} />
 
+      <LField text="Bundle compare-at price" tip="Optional original price for this complete kit. Leave empty to sum component compare-at prices.">
+        <Input type="number" min={0} step="0.01" value={group.bundleCompareAtPrice == null ? "" : String(group.bundleCompareAtPrice)} onChange={(e) => onChange({bundleCompareAtPrice: e.target.value === "" ? undefined : Math.max(0, Math.round(Number(e.target.value) * 100) / 100)})} />
+      </LField>
       <div className="kb-inline" style={{ gap: 4 }}>
         <b>Buy together — bundle discount</b>
         <InfoTip text="One discount on the whole kit — applied on top of current prices, to the main and every accessory." />
@@ -1864,6 +1901,8 @@ function BundleTotals({
       <DiscountCalc
         price={totalNow}
         percent={pct}
+        roundedPrice={group.roundBundlePerUnit ? bundlePrice : undefined}
+        onChangePrice={group.roundBundlePerUnit ? (price) => onChange({discountPercent: bundlePercentForPrice(lines.map(l => l.now), price)}) : undefined}
         onChangePercent={(p) => onChange({ discountPercent: clampPercent(p) })}
       />
 
