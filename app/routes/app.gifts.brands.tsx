@@ -1,7 +1,7 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { Link, useLoaderData } from "@remix-run/react";
 import { useState } from "react";
-import { authenticate } from "../shopify.server";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import {
   ensureCoverage,
   coverageUpdatedAt,

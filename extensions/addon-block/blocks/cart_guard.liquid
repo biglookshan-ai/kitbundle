@@ -16,4 +16,13 @@
   {%- endif -%}
   "":[]}</script>
 <script src="{{ 'cart-guard.js' | asset_url }}" defer></script>
-{% schema %}{"name": "KitBundle cart guard","target": "body","settings": []}{% endschema %}
+{%- if product -%}
+  <div data-kb-shared-root data-kb-shared-embed data-product-id="{{ product.id }}" hidden>
+    <script type="application/json" data-kb-shared-data>{{ product.metafields.custom.kb_shared_bundles.value | json | replace: '</', '<\/' }}</script>
+  </div>
+  <script type="application/json" data-kb-packing-data>{"campaigns":{{ product.metafields.custom.gift_trigger.value | json | replace: '</', '<\/' }},"packing":{{ product.metafields.custom.kb_packing.value | json | replace: '</', '<\/' }},"groups":{{ product.metafields.custom.addon_config.value.groups | json | replace: '</', '<\/' }}}</script>
+  <script src="{{ 'shared-bundle-core.js' | asset_url }}" defer></script>
+<script src="{{ 'shared-bundle-ui.js' | asset_url }}" defer></script>
+<script src="{{ 'bundle-presentation.js' | asset_url }}" defer></script>
+{%- endif -%}
+{% schema %}{"name": "KitBundle cart guard","target": "body","stylesheet":"bundle-presentation.css","settings": []}{% endschema %}

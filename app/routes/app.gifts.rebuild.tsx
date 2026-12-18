@@ -1,9 +1,10 @@
+import { withWorkspaceAction } from "../team/activity.server";
 import type { ActionFunctionArgs } from "@remix-run/node";
-import { authenticate } from "../shopify.server";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { rebuildCoverage } from "../modules/gifts/coverage.server";
 
 /** Full re-sync of gift stamps + the coverage index (the views' Re-sync button). */
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { admin, session } = await authenticate.admin(request);
   try {
     const r = await rebuildCoverage(admin, session.shop);
@@ -15,4 +16,4 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   } catch (e: any) {
     return { ok: false, error: `Sync failed: ${e?.message || e}` };
   }
-};
+});

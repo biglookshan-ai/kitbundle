@@ -1,18 +1,20 @@
+import { withWorkspaceAction } from "../team/activity.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { redirect } from "@remix-run/node";
 import { useLoaderData, useFetcher } from "@remix-run/react";
 import {
-  authenticate,
   PRO_PLAN,
   BILLING_TEST,
   BILLING_ENABLED,
 } from "../shopify.server";
+import { workspaceEnabled, workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { FREE_PRODUCT_LIMIT, FREE_CAMPAIGN_LIMIT } from "../models/plan";
 import { isFreeShop } from "../models/plan.server";
 import { Shell, PageHead, Panel, Pill, Banner, Btn } from "../ui/kit";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { billing, session } = await authenticate.admin(request);
+  if(workspaceEnabled())throw redirect("/app/management");
   if (!BILLING_ENABLED) throw redirect("/app"); // free launch → no plan page
   const comped = isFreeShop(session.shop);
   const { hasActivePayment, appSubscriptions } = await billing.check({
@@ -28,8 +30,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { billing, session } = await authenticate.admin(request);
+  if(workspaceEnabled())throw redirect("/app/management");
   const form = await request.formData();
   const intent = String(form.get("intent") || "upgrade");
 
@@ -56,7 +59,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     returnUrl: `https://${session.shop}/admin/apps`,
   });
   return { ok: true };
-};
+});
 
 export default function Plan() {
   const { pro, comped, test } = useLoaderData<typeof loader>();

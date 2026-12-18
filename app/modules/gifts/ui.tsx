@@ -5,7 +5,7 @@
 import { useEffect, type ReactNode } from "react";
 import type { PriceInfo, StockInfo } from "./stock.server";
 import { useFetcher } from "@remix-run/react";
-import { useAppBridge } from "@shopify/app-bridge-react";
+import { useAppBridge } from "../../team/bridge";
 import { Shell, Pill, Btn, type TabItem } from "../../ui/kit";
 import type { CampaignMeta } from "./views.server";
 

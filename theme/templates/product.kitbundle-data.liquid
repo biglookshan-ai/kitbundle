@@ -1,0 +1,6 @@
+{% layout none %}
+{%- capture kb_data -%}
+{"id":{{ product.id | json }},"handle":{{ product.handle | json }},"gifts":{{ product.metafields.custom.gift_trigger.value | json }},"packing":{{ product.metafields.custom.kb_packing.value | json }},"config":{{ product.metafields.custom.addon_config.value | json }}}
+
+{%- endcapture -%}
+{{- kb_data | replace: '<', '\u003c' -}}

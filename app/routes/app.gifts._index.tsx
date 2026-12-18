@@ -1,9 +1,10 @@
+import { withWorkspaceAction } from "../team/activity.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { redirect } from "@remix-run/node";
 import { Link, useFetcher, useLoaderData } from "@remix-run/react";
 import { useEffect, useState } from "react";
-import { useAppBridge } from "@shopify/app-bridge-react";
-import { authenticate } from "../shopify.server";
+import { useAppBridge } from "../team/bridge";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import {
   listCampaigns,
   deleteCampaign,
@@ -75,7 +76,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return { campaigns, coverage, sync, timer, times };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { admin, session, billing } = await authenticate.admin(request);
   const form = await request.formData();
   const intent = form.get("intent");
@@ -109,7 +110,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     };
   }
   return { ok: false, error: "Unknown action", message: null };
-};
+});
 
 function fmtDate(iso: string) {
   if (!iso) return "";

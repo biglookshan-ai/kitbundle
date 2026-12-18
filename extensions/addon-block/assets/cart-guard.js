@@ -731,8 +731,9 @@
     if (!isMain(it)) return null;
     var n = 0;
     // A complete bundle's main quantity control changes its paid components and
-    // optional gift together. Direct accessory removal still breaks the kit.
-    if(p._cgp_grp && p._cgp_bid && items.some(function(x){return props(x)._cgp_bundle_gift && props(x)._cgp_grp===p._cgp_grp;})) {
+    // optional gift together, including kits with no gifts or all gifts declined.
+    // Direct accessory removal still breaks the kit.
+    if(p._cgp_grp && p._cgp_bid) {
       items.forEach(function(x){var xp=props(x);if(xp._cgp_grp===p._cgp_grp && xp._cgp_bid===p._cgp_bid){up[x.key]=q;n++;}});
     }
     var gifts = campaignQuantityUpdates(items, it, q);

@@ -1,8 +1,8 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { Link, useLoaderData } from "@remix-run/react";
-import { authenticate } from "../shopify.server";
+import { workspaceEnabled, workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { buildOffersOverview } from "../models/addon-config.server";
-import { ensureFunctionDiscount } from "../models/function-discount.server";
+import { ensureFunctionDiscount, findExistingDiscount } from "../models/function-discount.server";
 import { listCampaigns } from "../models/gift-campaign.server";
 import { OfferCountPills, useConfigureProduct } from "../components/OfferList";
 import {
@@ -22,7 +22,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   // Self-heal the activation discount on every dashboard load (idempotent).
   const [overview, ensured, campaigns] = await Promise.all([
     buildOffersOverview(admin, session.shop),
-    ensureFunctionDiscount(admin).catch(() => ({ ok: false })),
+    (workspaceEnabled() ? findExistingDiscount(admin).then(discount=>({ok:discount?.status==='ACTIVE'})) : ensureFunctionDiscount(admin)).catch(() => ({ok:false})),
     listCampaigns(session.shop).catch(() => []),
   ]);
   return {

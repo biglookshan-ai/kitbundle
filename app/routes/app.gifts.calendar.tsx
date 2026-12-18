@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { Link, useLoaderData, useSearchParams } from "@remix-run/react";
-import { authenticate } from "../shopify.server";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { listCampaigns } from "../models/gift-campaign.server";
 import { campaignState } from "../models/gift-campaign";
 import { GiftsShell, STATE_LABEL, STATE_TONE, fmtWhen } from "../modules/gifts/ui";

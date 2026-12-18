@@ -1,3 +1,4 @@
+import { withWorkspaceAction } from "../team/activity.server";
 import { useState, type ReactNode } from "react";
 import type { PreviewProduct } from "../modules/gifts/engine.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
@@ -8,8 +9,8 @@ import {
   useFetcher,
   type ShouldRevalidateFunction,
 } from "@remix-run/react";
-import { useAppBridge } from "@shopify/app-bridge-react";
-import { authenticate } from "../shopify.server";
+import { useAppBridge } from "../team/bridge";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import prisma from "../db.server";
 import { canCreateCampaign } from "../models/plan.server";
 import { getCampaign, saveCampaign } from "../models/gift-campaign.server";
@@ -226,7 +227,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { admin, session, billing } = await authenticate.admin(request);
   const form = await request.formData();
   let campaign: GiftCampaign;
@@ -272,7 +273,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const r = await saveCampaign(admin, session.shop, campaign);
   if (!r.ok) return { ok: false, error: r.errors.join("; ") };
   return redirect("/app/gifts");
-};
+});
 
 // A coverage preview is read-only — don't reload the loader after it.
 export const shouldRevalidate: ShouldRevalidateFunction = ({

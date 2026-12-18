@@ -1,4 +1,73 @@
+## 2026-12-18 · 团队后台、手动共用 Bundle 与清单（已上线）
+
+- **状态**：用户授权检查后更新；正式后台、Lark 通道、Shopify 扩展及主题已发布，团队模式开启。
+- **进度**：本次功能开发与发布完成；实际产品的共用范围和新清单由管理员逐套手动设置。
+- **一句话**：同事可用 Lark 登录，经管理员开通后设置 Bundle／赠品／清单；增加历史、站内通知和管理设置。指定成员页直接选整套购买，共用同一规范规则与清单。
+
+### 🏁 最近完成
+
+- 正式入口 https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login ；真实公司管理员登录、选品器／款式、共用成员候选及清单编辑器通过。其他成员首次待开通，服务器校验查看／编辑／停用和页面权限。
+- 实际保存默认通知规则，历史记录人员及成功结果，站内通知与个人已读验证通过；不外发 Lark 消息。
+- Shopify `kitbundle-team-20261218-r1`、后台 `kitbundle-team-20261218-r3`；保留最新 Draft 两入口／权限、两个 Function WASM、线上库存接口实现与全部既有活动／配置。七个 CDN 资源和三个主题文件回读一致。
+- 66 项应用、23 项共用／完整 Bundle Function 测试、25 组 cart guard 模拟及 Promo 登录契约通过。生产副本迁移／启动、构建、应用类型检查、业务源文件 lint 与 Liquid 校验通过；详细边界见发布记录。
+- 原 7 份 Bundle 配置、17 活动及六张业务表哈希保持一致；Smart Fusion 选择套装 £375 和 No thanks 正常。新共用默认关闭、不批量迁移，Included 必带规则保留，赠品定时器仍 off。
+
+### ⏭ 使用与验证边界
+
+- 管理员在 Management 给已登录同事开通角色和页面；Bundle → Info 手动指定额外组成产品页，配置 What’s included 图文，产品默认／变体清单在 Packing lists。
+- 未给真实产品保存新共用范围或清单；同页加购／清单用实际脚本浏览器样例及实际守卫模拟验证，未提交新的共用正式订单。权限异常和撤销以模拟身份覆盖，真实账号验证为管理员。
+- 说明、校验清单与回退：[正式发布记录](docs/releases/2026-12-18-team-workspace/README.md)。保留此前 Draft 独立任务的验证待办。
+
+## 2026-12-18 · Draft 套装搜索
+
+正式发布 [kitbundle-drafts-20261218-r2](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301596569601)，发布时 Shopify 已回读 active。发布前比对发现 R1 缺少 12/14 的赠品选款与库存修复，因此未启用 R1。R2 使用 Shopify 回读的广州配置，仅添加 write_draft_orders 权限。发布确认清单里只有两个新后台操作及权限有差异。正式商品页的 addon-save.js、addon-save.css、cart-guard.js 上线前后逐字节一致，原折扣与校验程序均保留。随后另一条工作线发布了 [kitbundle-team-20261218-r1](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301605842945)，版本说明保留 Draft，已回读该版本配置仍含 write_draft_orders。不能用本次归档覆盖团队版本。 正式 Draft 菜单可见，授权更新后应用会话已确认 write_draft_orders。按 SF12-TW 命中 1 套，当前 7 个配置主品核对无漏项。应用端调用 draftOrderCalculate 被 Shopify 拒绝访问 CalculatedDraftOrder，需在[开发者后台](https://dev.shopify.com/dashboard/209995382/apps/399021932545/settings/protected_customer_data)处理 Protected customer data 一级权限。本人验证后确认 Store management 已保存，权限申请状态仍为 Draft（0/9），正式店重试两次均被拒绝。未选择姓名、电话、地址或邮箱字段，未代填数据保护问卷。试算通过前不要使用扩展开单。Draft 分支已修复配件请求返回顺序引起的误报，未重发团队版。 详见[发布记录](docs/releases/2026-12-18-draft-kitbundle/README.md)。
+
+## 2026-12-14 · 库存显示和赠品选择（已上线）
+
+正式版本 kitbundle-transit-20261214-r2 已启用。按允许的款式发送实际选择的赠品和数量，修正 SMART FUSION 的 RG82 被其他选项短暂替换的问题。伦敦有现货或净在途时隐藏外仓数量，仅外仓可供货时显示浅黄色 In transit。保留此前正式版折扣函数、购物车校验及赠品业务规则。36 项测试通过。详见 stock-dispatch-app/docs/releases/2026-12-14-stock-in-transit。
+
+
+## 2026-12-14 · 套装与赠品正式修复及实车复核
+
+正式版本 kitbundle-gifts-20261214-r4 已启用。通用赠品行显示数量前缀、款式图链和总价值，Included 保留 #。公开脚本与发布源码一致，折扣和结账保护函数逐字节保留。 [发布与验证记录](<../../Shopify Dev/product-updates/smart-fusion-lineup/docs/releases/2026-12-14-gift-audit-fixes/README.md>)
+
+## 2026-12-14 · 三产品赠品与购买入口全面审计（未发布修复）
+
+- **2026-12-14 全面审计完成，修复尚未发布**：检查19购买选择／76数量与拒赠状态、28直接切换、4宽76布局、Collection／搜索76选择及38加购请求，基础规则117与守卫21模拟通过。发现8项待处理：P1购物车整套1→2活动赠品仍旧数量（实车及线上双脚本回放确认）、P1CHF套装顶部仍基础价／划线未换算；推广赠品2x与合计值遗漏、款式图链、AIR3／4快速切图异常、AIR目录失败死按钮、Included内部#与链接、SF拒赠后偶发显示回退。当前三定制页仍非全站一个赠品渲染组件。实车完成4类并清空，后4类受429限流未完成本轮复查；未付款／建单／改库存／改配置／发布主题或App。详细证据、边界与修复顺序见smart-fusion-lineup/docs/audits/2026-12-14-full-gift-audit/检查报告.md。后续先修数量联动和外币，再收敛显示模块，不按每个产品单独补丁。
+
+## 2026-12-04 Rod Clamp Included 已上线
+
+- **2026-12-14 LIVE AIR 3两纯马达Controller Bundle已配置并上线**：用户同意283.60／347.35的单品现价合计，原saveConfig给6996881473615新增g_la3_20261214_la3_tw／grip，discountPercent=0、roundBundlePerUnit／storefrontHidden，参考划线303／378。17活动／其他索引／AIR4和Fusion六组保持；不新增纯AIR3赠品／Included，不恢复旧570整套。76计划／24页面／19正式选择／6卡片、3实际车和2浏览器侧车／库存模型通过并清空，旧570直加422。仅配置保存及4主题文件20261214-1，未部署App／Function、未改独立产品价／库存／订单。证据live-air-lineup/docs/releases/2026-12-14-air3-controller-kits/；此前307.80定价阻塞已解决。
+
+- **2026-12-12 LIVE AIR最终停售范围修正（取代下条原生£307.80例外）**：用户明确所有带控制器组合必须新组件加购、旧价格；原生整套仅保留两AIR马达＋Fusion。AIR3旧57066415128954取消11渠道，连同AIR4四旧款逐一真实加购422。AIR3新组件£283.60低于要求£307.80，当前折扣只能减价，该新组合暂缓开放，不通过旧整套绕过。其他6控制器旧价保持，两AIR基础原生£189／289及赠品实车通过；KitBundle配置／17活动／Function／后台部署无改动。主题最终20261212-6、证据见live-air-lineup/docs/releases/2026-12-12-retire-remaining/。
+
+- **2026-12-12 LIVE AIR 4 两纯马达控制器组合已设置，三页面入口上线**：用户授权LIVE AIR3／4一起更新；仅用原saveConfig给15184806510970新增g_la_20261212_la4_tw／grip，价格315／390（6.804734%／2.924704%，roundBundlePerUnit、storefrontHidden）。原四归档组、Fusion四组、17赠品活动与其他Bundle索引保持；用户明确保留AIR3纯马达Thumbwheel307.80，所以继续原生57066415128954，不写AIR3空配置、不调整独立组件价。含Fusion在两AIR页复用规范主品／既有四组，保证赠品及Rod Clamp Included一致；12实车及两浏览器侧车正确并清理，AIR4旧四款已原生下架422。无Function或App部署、库存或订单写入。主题证据 `../../Shopify Dev/product-updates/smart-fusion-lineup/docs/releases/2026-12-12-sitewide-fusion-kits/README.md`，配置证据在live-air-lineup/docs/releases/2026-12-12-live-kits/。
+
+- **2026-12-11 Lens Gear Ring 每套两件已正式生效**：五条在用赠品活动仅改该商品 qty=2，经原 saveCampaign 同步至 Fusion／LIVE AIR 4／MINI 三主品六规则。其他 12 活动（含草稿）、六个 Bundle 索引／资格与其他赠品数量不变，无 App／主题部署、价格／库存／订单修改。已发布真实组件 32 项、Function 28 项、原生守卫数量增删 28 项通过；两个真实独立购物车确认 1 套齿圈 2 个免费／2 套 4 个免费，金额 £189／£750 正确并均清空。证据与定向回退 `docs/investigations/2026-12-11-gear-ring-quantity/README.md`。
+
+- **2026-12-08 多 Bundle 库存选择接口已上线**：版本 `kitbundle-mixed-stock-20261208` 增加 Included 明确标记、组别与数量供 Stock & Dispatch 计算；不改加购、折扣、赠品规则。32 项原加购回归通过，正式 CDN 与候选一致；真实多组混选页面 / 购物车端到端验收因浏览器超时未完成。发布记录与回退边界见 `../stock-dispatch-app/docs/investigations/2026-12-08-mixed-selection/README.md`。
+
+四个 SMART FUSION Controller Bundle 在原三件可取消赠品之外，自动附带 Rod Clamp Kit（57690599162234）一件／套；No thanks 不移除 Included，基础 Kit 1/2 与 Module 不附带。用户明确批准发布，并确认 KitBundle gift guard 已在 Checkout rules 启用。仅新配件改为 CONTINUE，库存 0 未改；设置 bundleOnly 不单卖标记、seo.hidden=1、专用无购买表单跳转模板。原五款、订单、四套价格和 17 条活动均保留。
+
+发布 kitbundle-rod-included-20261204，后台增量镜像 43827342cc99b4c09d0ef73182009ae4ce5ef3924bd687e8dc42a4712a85a3cf 健康，临时滚动策略已恢复。Included 资格 35、购物车守卫 18、实际 CDN 组件联动 19 项通过；9 个独立真实购物车通过并清空，四套 £275/325/375/450、数量 2、拒绝赠品仍带 Included、基础三入口排除均正确。12 项保护检查确认原 18 主题文件与商品其余字段不变，只新增配件跳转模板。
+
+验证边界：浏览器接口超时；匿名单加配件可进入结账页面，尚不能据此验证最终提交时的 Gift Guard 拦截。启用状态由用户确认，资格算法与已发布 Function 本地测试通过；未提交订单、未修改订单或库存数量。详细备份与回滚在 product-updates/smart-fusion-lineup/docs/releases/2026-12-04-bundle-included-part/。
+
 # 进度 · KitBundle
+
+- **2026-12-07 赠品完整流程再确认（仅文档更正）**：用户强调赠品不能在购物车单独调整。已联查items把主商品／Bundle关联赠品以sub:true输出、row在sub分支不渲染操作，以及主商品／整套数量与删除联动。No thanks私有记录附在最终保留的付费主商品上，随购买项进入订单，员工以已付款订单为准。聊天此前基于可单删赠品而要求付款后再重算的推断已撤回；规则写入AGENTS.md及本次发布README，无正式代码／配置／订单修改。
+
+- **2026-12-07 赠品完整性与内部拒绝记录已上线**：用户批准修复，并要求员工可见／客户不提示的No thanks记录。active版本kitbundle-gift-integrity-20261207，仅addon-save.js改动：防加载失败静默漏赠品、额外赠品参考价和商品链接、明确拒绝时主商品私有属性_KitBundle gift selection。接受／重新接受／Module不误写、Included仍必带；订单后台随商品属性可查，购物车实际文本隐藏，结账按Shopify私有属性规则隐藏；未创建测试订单。正式CDN逐字匹配并32项再回归，8个独立实车核对两基础款／四Bundle／拒绝／数量2／收费Rod×3混单均正确并清空，原guard14＋7通过。原价格／Function／guard／后台服务／赠品配置／订单与库存未改，8商品稳定字段保留；库存主题模块独立更新未覆盖。旧订单#CGP127636缺赠品的历史原因仍不能确定，不补猜。发布包／备份／边界／回退见docs/investigations/2026-12-07-gift-integrity/README.md。
+
+- **2026-12-04 SMART FUSION 组合库存接口已扩展上线**：用户批准恢复组合库存显示，固定只读库存范围加入实际随附 Rod Clamp Kit（57690599162234），其他配置与业务逻辑不变。广东以外现有 KitBundle 服务镜像 `sha256:63586c4697e9453386cbd5e32c072171eb1dc83bec8c946db19b7ecc9a02d242`，正式接口返回 11 个款式、包含随附品；正式网页四组合、数量和赠品选择已验证。部署时原实例退出缓慢导致接口短时 503，通过临时调整更新策略恢复后，原 Recreate 策略已还原；不改订单、库存或促销配置。主题接入及回滚证据见 Stock & Dispatch 的 `docs/investigations/purchase-stock-candidate/`。
+
+- **2026-12-04 SMART FUSION截图定价已上线**：用户明确授权App定价更新并保留镜头活动，四完整组合现价275／325／375／450、独立划线432／507／450／599。模型支持六位百分比与可选roundBundlePerUnit／bundleCompareAtPrice，Price新增整套划线价、New price按组成便士舍入反算；Function只给显式启用组按单位金额计算，并匹配所选bid避免共享控制器串优惠。镜头活动对折后主商品额外10%，一支一套，控制器不加折；其他组旧逻辑、17活动和其他索引未改。72原回归＋41新增、11个真实匿名购物车及正式G前台60项离线联动通过。Shopify活动版本kitbundle-sf-prices-20261204，后台由原不可变镜像仅覆盖模型与产品编辑路由，最终R2镜像健康／哈希验证通过，部署策略还原Recreate；首轮超时自动恢复及Docker路径修正均有记录。未改订单／库存／凭证，无git push。证据及配置优先的有序回滚：产品项目docs/releases/2026-12-04-legacy-bundle-prices/价格上线与回滚说明.md。
+
+- **2026-12-04 SMART FUSION G前台已通过产品主题接入**：后台四组仍storefrontHidden，只有G商品视图JSON副本开放以避免默认“No Bundle”卡回归；真实KitBundle卡片／实时价格／提交／赠品守卫保留，无app源码修改或部署。四套按第二步现价合计和三件赠品，基础Kit 1/2原1/2件不变。修复展示脚本先于KitBundle加载便退出的时序缺口；正式CDN与HTML的19项离线DOM交互检查通过，8次加购本地捕获。三主题文件发布，14其他文件及7商品配置／内容不变；浏览器接口超时，未声明实际桌面／手机视觉验收。整套库存接入交Stock & Dispatch，临时联系确认不会冒用基础马达货期。产品项目docs/releases/2026-12-04-step3-g-frontend/有证据与picker单文件回滚。
+
+- **2026-12-04 SMART FUSION分步重启 · 后台Controller Bundle就绪，入口仍隐藏**：用户本步授权设置四套，最新要求保留基础Kit 1/2原赠品，仅完整Controller Bundle统一三件。保持四组ID、真实独立控制器绑定和零新增折扣；通过既有saveConfig仅给两条0.75Nm组补Rod Ring，与基础赠品合并后四套各为Gear Ring／82mm Rod Ring／Round Handle H1一件，无重复。17活动及原六归档组未改，四组storefrontHidden仍true，未重开用户否决的默认前台卡片。19项Function配置检查、7个实际匿名购物车和13项读回通过，车均清空；新鲜备份完整，单独回滚工具已准备。无业务源码修改／app部署／主题推送／订单或库存写入。前台G版接入属于后续一步，库存算法交Stock & Dispatch新专用对话；以产品项目 `docs/releases/2026-12-04-step2-controller-bundles/设置与回滚说明.md`为本步依据。
+
+- **2026-12-04 最新回退状态：SMART FUSION 混合版已暂停、回退核验通过**：用户指出正式默认卡片展示不符合 G 版要求，明确要求恢复。四个新组已 `storefrontHidden`，前台停用、后台保留以维护既有购物车资格；两条扩展赠品活动已按原流程恢复并读回 before。全部 12 个主题文件逐字回读一致，正式 gift stamp 与原归档组一致，新组入口均停用、activeBundles=0；商品与内容 77 项一致。原 Kit 1–4 的真实独立购物车价格及 1／2／3／3 件零元赠品均通过，Module 单加 £65 通过；桌面及 390px 五款价格／SKU／条码／赠品显示与手机比较弹窗通过。USB updater 当前 DRAFT 的原 Included 路径缺口未改，不能宣称五款附带品全通过。原 G 预览为后续唯一界面基准，未获新指令不得继续上线。下方 12/03“本地未发布”等是更早历史，当前以本条及产品项目 `docs/releases/2026-12-03-hybrid-live/回退报告.md`、`rollback-settings-verification.json` 为准；未回填库存、撤订单或整库覆盖。
 
 - **状态**: 公开分发(非 Plus 也能用 Function)· **已部署到正式店铺 cinegearpro,真实测试中** · **目前仅自家店使用**(2026-09-29 用户确认)· App Store 提审待定
 - **进度**: 88%
@@ -6,6 +75,8 @@
 - **分类**: Shopify App
 
 ## 🔨 进行中
+- **2026-12-10 新加坡迁广州核验**：KitBundle 广州后台可打开，活动数据可见；新加坡旧地址转发已于 2026-12-10 清理，店铺正式主题检查无旧域名。共享数据库已设置每日备份并在隔离环境恢复；真实下单、购物车端到端和旧 Railway 历史仍需核验。
+- **2026-12-03 SMART FUSION 混合版（本地实现，未发布）**：四个真实组件 Bundle + 完整付费组合赠品资格；前台／后台可维护组内 gifts，原有活动赠品、Included 和旧购物车保留。新增只隐藏入口的 storefrontHidden，使回滚 UI 后旧车仍保留免费资格；零附加折扣组可显式 allowMainComboDeal，保留原镜头活动在基础商品的资格，控制器不加折。产品页发布实际购买组成事件供库存模块读取。新增固定商品范围、只读 available／未收货发货单 ETA 接口 api.smart-fusion-stock（30 秒缓存／失败关闭），不调用订单或库存写接口；候选增加两项读取调拨／发货单权限，正式商店尚未授权。后台 36、规则 67、购物车 14+7、本地发布／停用和并发编辑防覆盖检查通过，构建／业务 lint 通过（12 条既有警告）。四套金额与真实提交内容、旧链接、赠品取消和数量在产品项目隔离浏览器检查通过。应用、Function、正式配置和主题均未发布／写入；下一步为确认应用发布与只读权限，再做真实发货单及购物车验收。详见产品项目 docs/releases/2026-12-03-hybrid-live/。
 - **2026-11-21 Includes 卡片显示开关（kitbundle-132 已发布，待用户验收）**：Railway 后台和新增字段迁移成功，Shopify 版本列表已确认 132 为 active；本次未保存或关闭正式活动。
 - **2026-11-17 统一加购按钮 ✅ 已上线(kitbundle-129 + 正式主题)**:KitBundle 按钮改成和主题一样(黄底黑字、全大写细体、无图标、hover 划黑),左数量右按钮,总价框去掉、金额进按钮(ADD TO CART - £65.00 / ADD 3 ITEMS TO CART - £289.00),加购转圈;对比页 `docs/releases/2026-11-17-unified-atc-button/index.html`;**同日按 Moment 改成 Geist 12px 常规、字距 0.12em(kitbundle-130 + 主题字体文件)已上线**
 - **赠品模块独立化**(蓝图见 `GIFTS-PLAN.md`)—— 步骤 1 ✅;步骤 2 进行中:2a 同步引擎 + 新触发方式 ✅ → 2b 多选多 / 一样送多份 ✅ → 2c 冲突优先级 ✅ → 2d 编辑页覆盖预览 ✅;步骤 3「定时」✅;**2026-09-30 用户反馈优化四批 ✅ 已上线待验收**;下一步:**条款板块**(方案待用户确认),之后满额赠
@@ -19,6 +90,7 @@
 
 ## 🏁 最近完成
 - **2026-11-30 Sealos 恢复**：已发布 `kitbundle-sealos-20261130` 并验证后台；17 条活动从 2026-11-25 本地备份恢复；Shopify 现有 437 条赠品标记与活动内容一致，3 个套装商品索引、467 条覆盖索引、429 个标记哈希已重建。 旧操作记录、活动事件与订单包含项历史尚未取回。自动同步 KB_GIFT_SCHEDULER=off，等待单独确认恢复。#CGP127571 和 #CGP127551 均无赠品行，后一单早于 Railway 停服；两单原因未确认，未修改历史订单。 记录：`docs/releases/2026-11-30-sealos-recovery/README.md`。
+- **2026-11-25 MINI Smart Fusion加入兼容镜头加购优惠（已生效）**：原SF-DZOFILM活动camp_dnfqkkvh新增MINI产品6996881473615，仅允许Motor + Smart Fusion款式57593065013626，10%及每支镜头一件额度与原Smart Fusion共用。完整备份17条配置和420款标记，原保存/同步逻辑执行后全量读回通过，其它16条活动保留，未改应用代码/部署、商品价格或Collection。MINI搭配价£170.10已实际购物车验证；另有9组使用真实标记的本地逻辑检查通过，余下实网组合因网站验证页暂未完成。记录：`/Users/chillmungc/Vibe Coding Dev/Shopify Dev/product-updates/smart-fusion-lineup/docs/releases/2026-11-25-mini-lens-deal/`。
 - **2026-11-21 Included 活动可隐藏产品页卡片（kitbundle-132 已上线）**：用户希望保留自动带部件，只关闭前台 Includes 卡片
   - ⚙️ 活动编辑页 → Storefront → Included 模式下新增「Show Includes card on the product page」，默认开启；每个活动独立保存，复制为草稿时保留选择，修改历史记录开关变化。
   - 👀 关闭只影响产品页卡片；活动优先级、适用款式、购物车自动带部件 / 数量 / 删除同步、「不单卖」标记及结账校验规则保留。产品页仍不重复加部件。

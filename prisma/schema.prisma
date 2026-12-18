@@ -261,3 +261,92 @@ model IncludedOrder {
   @@unique([shop, orderId])
   @@index([shop, createdAt])
 }
+
+// Workspace data belongs to KitBundle; the login broker only supplies identity.
+model WorkspaceMember {
+  id        String   @id @default(cuid())
+  shop      String
+  larkId    String
+  name      String
+  avatar    String   @default("")
+  role      String   @default("pending") // pending | viewer | editor | admin | disabled
+  pagesJson String   @default("[\"offers\",\"gifts\",\"packing\",\"history\",\"notifications\"]")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([shop, larkId])
+  @@index([shop, role])
+}
+
+model WorkspaceEvent {
+  id         String   @id @default(cuid())
+  shop       String
+  actorId    String
+  actorName  String
+  module     String
+  action     String
+  target     String
+  title      String   @default("")
+  outcome    String   // pending | succeeded | failed | partial
+  detailJson String   @default("{}")
+  createdAt  DateTime @default(now())
+  @@index([shop, createdAt])
+  @@index([shop, actorId, createdAt])
+}
+
+model WorkspaceNotice {
+  id        String   @id @default(cuid())
+  shop      String
+  eventId   String?  @unique
+  kind      String
+  level     String   @default("info")
+  title     String
+  body      String   @default("")
+  path      String   @default("/app")
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  @@index([shop, resolved, createdAt])
+}
+
+model WorkspaceReceipt {
+  noticeId String
+  larkId   String
+  shop     String
+  readAt   DateTime @default(now())
+  @@id([noticeId, larkId])
+  @@index([shop, larkId])
+}
+
+model WorkspaceSettings {
+  shop      String   @id
+  rulesJson String   @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+// A lookup of opted-in display pages, never a second discount definition.
+model BundleDisplay {
+  shop          String
+  ownerProductId String
+  groupId       String
+  displayProductId String
+  ownerHandle   String
+  displayHandle String
+  title         String
+  updatedAt     DateTime @updatedAt
+  @@id([shop, ownerProductId, groupId, displayProductId])
+  @@index([shop, displayProductId])
+}
+
+model ProductPacking {
+  shop      String
+  productId String
+  variantId String   @default("") // empty = product default
+  valueJson String   @default("{}")
+  updatedAt DateTime @updatedAt
+  @@id([shop, productId, variantId])
+}
+
+model WorkspaceWriteLease {
+  key String @id
+  owner String
+  expiresAt DateTime
+}

@@ -1,0 +1,101 @@
+{
+  "backend": {
+    "image": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:00823d61eec3253ab66f203bb9addd299e15f52457f593ee31c0d2d028bc8e07",
+    "build": "kitbundle-team-20261218-r3"
+  },
+  "shopify": {
+    "version": "kitbundle-team-20261218-r1",
+    "versionId": "1301605842945",
+    "previous": "kitbundle-drafts-20261218-r2",
+    "draftActionsPreserved": true,
+    "discountWasm": "31b4d4c4693cc4d2aa075894aad2ca9688bb120745f2f9809899d28fbc959f70",
+    "giftGuardWasm": "59e2fbc7f232b61c0da538b959361eb24fcc40b37e458a8a4148540963cd6a56"
+  },
+  "cdn": {
+    "shared-bundle-core.js": "5907faa7f9038de348e26de3ecf6f8b35bd5aa67abbafd7f6cc89324f65ae061",
+    "shared-bundle-ui.js": "6ab775c4ae422e2ea633945fc580717911693589c2fc072c6bd5791f3b603a98",
+    "bundle-presentation.js": "b4425ccca7238623306ebaeb8b96244c77396de994a71629ae304db6815eee73",
+    "addon-save.js": "b2d7623492f9cd803c22a0bc9e50848702defcd15483316b7b04c7f0566151d0",
+    "cart-guard.js": "d69578dd23baf82a7aff9b32be31cc10758b1751b1d25d92f751b684fe4e14bc",
+    "addon-save.css": "016d8de8797ce9f54fca962a394e622f222ec86e2ddda82b60d6f9746359c1bf",
+    "bundle-presentation.css": "6a08d1ffbccd8b2517097f9010ed01d5d4e0a3470b934184518f1f92f8fa7dd6"
+  },
+  "theme": {
+    "sections/gpt-product-tab-1.liquid": "0fb75fc161105bd946412f160aefe7b4c24032d4a2ef6e2f4e6af506d3ec9188",
+    "templates/product.kitbundle-data.liquid": "fd3ca9040ea71a24a371f3cc507a478dfc061a4107fc3e06ce14893c8db811d2",
+    "snippets/kitbundle-packing-tab.liquid": "5f7fdfdf5d26d751e55d20adfe2dcc44c9ac33a80d86b8c1fb4ee026713ce5bf"
+  },
+  "businessData": {
+    "bundleConfig": {
+      "count": 7,
+      "sha256": "8474fbdc52debc71f469effeb613eeecfbe22907f561c122a84785918ea1108c"
+    },
+    "giftCampaign": {
+      "count": 17,
+      "sha256": "2205103a234c1aec21afd3a45211cdc3fd13c34baa8e7503e928ebb9b736ad27"
+    },
+    "giftCoverage": {
+      "count": 470,
+      "sha256": "6624b9a37e97aa81933704ba2654994224909088191c7b3ed05203c84ea6aa68"
+    },
+    "giftStamp": {
+      "count": 439,
+      "sha256": "8892e95de0a88a98d6ae2577747449f71659672ca679e4bc344ae8f7b0491656"
+    },
+    "giftOnlyMark": {
+      "count": 1,
+      "sha256": "30fd7207ead57599ea6a9fd922754be9691961fdf3e2afdf1e25efd95fa4f9f0"
+    },
+    "shopSettings": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  },
+  "tests": {
+    "app": 66,
+    "sharedAndExistingBundleFunction": 23,
+    "cartSimulations": 25,
+    "promoLoginContract": 1
+  },
+  "liveChecks": [
+    "Lark existing company identity login and administrator navigation",
+    "Product search and selected variant hydration",
+    "Shared controls default off, eligible paid product membership",
+    "Packing list editor images and quantities",
+    "Save unchanged notification rules produces actor/outcome history and in-app notice",
+    "Personal mark-read reaches zero unread",
+    "Anonymous admin/resources redirect; missing-origin POST rejected; invalid callback rejected",
+    "Existing SMART FUSION 1.2Nm controller bundle £375; No thanks retains three required items",
+    "Exact CDN assets and three theme files match release candidate",
+    "Canonical public JSON view parses correctly; Smart Fusion sharing remains off",
+    "Final r3 UI and existing Lark session survive rollout"
+  ],
+  "limits": [
+    "No new shared product configuration was saved or bulk-migrated",
+    "Shared purchase and packing transitions verified in browser fixture and cart guard simulations; no new shared production cart checkout/order submitted",
+    "Viewer/pending/disabled permissions and revocation tested with mocked identities; real company-admin login verified",
+    "In-app notifications only, no Lark messages sent",
+    "Gift scheduler remains off",
+    "Existing draft-order protected-customer-data issue belongs to the separate Draft release; actions/scopes retained"
+  ],
+  "health": {
+    "kitbundle": {
+      "ok": true,
+      "build": "kitbundle-team-20261218-r3",
+      "team": true
+    },
+    "promotion": {
+      "ok": true,
+      "mode": "live",
+      "build": "pin-reference-guard-20261211"
+    }
+  },
+  "workspaceCounts": {
+    "members": 1,
+    "events": 1,
+    "notices": 1,
+    "receipts": 1,
+    "shared": 0,
+    "packing": 0
+  }
+}

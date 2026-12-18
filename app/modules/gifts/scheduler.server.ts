@@ -1,3 +1,5 @@
+import { publishNotice } from "../../team/activity.server";
+import { workspaceEnabled } from "../../team/auth.server";
 /**
  * Gifts module — in-app scheduler (no separate service, no Shopify Flow).
  *
@@ -91,6 +93,9 @@ async function runShop(shop: string, now: Date, force = false) {
     result = `failed: ${String((e as Error)?.message ?? e).slice(0, 500)}`;
     console.error(`[gifts] scheduler failed for ${shop}:`, e);
   } finally {
+    if(workspaceEnabled() && /^(failed|errors):/.test(result)) {
+      await publishNotice(shop,"sync.failed","Gift synchronization needs attention","The scheduled gift update did not finish. Review gift campaign coverage and retry synchronization.","/app/gifts").catch(()=>console.error("[gifts] unable to record synchronization notice"));
+    }
     await prisma.giftSchedulerState.update({
       where: { shop },
       data: {

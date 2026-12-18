@@ -1,3 +1,4 @@
+import { workspaceEnabled } from "../../team/auth.server";
 /**
  * Gifts module — coverage index (read side).
  *
@@ -28,6 +29,7 @@ export async function dropCoverage(shop: string, campaignId: string) {
  * has campaigns but no rows yet (first visit after this feature shipped).
  */
 export async function ensureCoverage(admin: AdminGraphql, shop: string) {
+  if(workspaceEnabled())return; // Re-sync is an explicit, audited action in the team workspace.
   const [rows, campaigns] = await Promise.all([
     prisma.giftCoverage.count({ where: { shop } }),
     prisma.giftCampaign.count({ where: { shop } }),

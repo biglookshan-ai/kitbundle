@@ -1,0 +1,1 @@
+{"id": 5, "handle": "fixture-ring", "title": "Lens Gear Ring", "price": 1500, "variants": [{"id": 51, "title": "Default Title", "price": 1500, "available": true}]}

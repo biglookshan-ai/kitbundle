@@ -1,4 +1,23 @@
 {%- liquid
+  assign kb_managed_packing = false
+  if product.metafields.custom.kb_shared_bundles.value.size > 0
+    assign kb_managed_packing = true
+  endif
+  if product.metafields.custom.kb_packing.value.default.enabled
+    assign kb_managed_packing = true
+  endif
+  for kb_pair in product.metafields.custom.kb_packing.value.variants
+    if kb_pair.last.enabled
+      assign kb_managed_packing = true
+    endif
+  endfor
+  for kb_group in product.metafields.custom.addon_config.value.groups
+    if kb_group.packing.enabled and kb_group.archived != true and kb_group.hidden != true
+      assign kb_managed_packing = true
+    endif
+  endfor
+-%}
+{%- liquid
   if product.id == 6996881473615 or product.id == 15184806510970
     assign pdmovie_kit_packing = product.metafields.custom.pdmovie_kit_content.value.packing
   endif
@@ -528,7 +547,7 @@
                             # 产品清单模块：检查 custom.product_package_content metafield
                             assign package_metafield = product.metafields.custom.product_package_content.value
                             unless package_metafield
-                                if pdmovie_kit_packing == blank
+                                if pdmovie_kit_packing == blank and kb_managed_packing == false
                                     assign should_show_tab = false
                                 endif
                             endunless
@@ -618,7 +637,7 @@
                     when 'product_package'
                         assign package_metafield = product.metafields.custom.product_package_content.value
                         unless package_metafield
-                            if pdmovie_kit_packing == blank
+                            if pdmovie_kit_packing == blank and kb_managed_packing == false
                                 assign should_show_content = false
                             endif
                         endunless
@@ -837,12 +856,16 @@
                         {%- endif -%}
                     
                     {%- when 'product_package' -%}
+                        {%- capture kb_packing_fallback -%}
                         <!-- 产品清单模块 -->
                         {%- if pdmovie_kit_packing != blank -%}
                             {{ pdmovie_kit_packing }}
                         {%- else -%}
                             {%- render 'product-package-content', product: product, block: block, section: section -%}
                         {%- endif -%}
+
+                                            {%- endcapture -%}
+                        {%- render 'kitbundle-packing-tab', product: product, fallback: kb_packing_fallback -%}
 
                     {%- when 'product_package_2' -%}
                         <!-- 产品清单模块 v2 -->

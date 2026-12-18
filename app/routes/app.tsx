@@ -6,20 +6,33 @@ import {
   useLoaderData,
   useNavigate,
   useRouteError,
+  isRouteErrorResponse,
 } from "@remix-run/react";
 import { boundary } from "@shopify/shopify-app-remix/server";
+import { WorkspaceBridge } from "../team/bridge";
+import { canAccess } from "../team/policy";
 import { NavMenu } from "@shopify/app-bridge-react";
 import kbStyles from "../ui/kb.css?url";
 
-import { authenticate, BILLING_ENABLED } from "../shopify.server";
+import { BILLING_ENABLED } from "../shopify.server";
+import {
+  workspaceAuthenticate as authenticate,
+  workspaceEnabled,
+  requireWorkspaceActor,
+  privateHeaders,
+} from "../team/auth.server";
 
 // Every admin page uses the kb kit (app/ui) — no Polaris CSS/JS is loaded.
 export const links = () => [{ rel: "stylesheet", href: kbStyles }];
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const team = workspaceEnabled();
+  const actor = team ? await requireWorkspaceActor(request) : null;
+  if (!team) await authenticate.admin(request);
 
   return {
+    team,
+    actor,
     apiKey: process.env.SHOPIFY_API_KEY || "",
     billingEnabled: BILLING_ENABLED,
   };
@@ -58,8 +71,41 @@ function AppBridgeProvider({
 }
 
 export default function App() {
-  const { apiKey, billingEnabled } = useLoaderData<typeof loader>();
+  const { apiKey, billingEnabled, team, actor } =
+    useLoaderData<typeof loader>();
 
+  if (team && actor)
+    return (
+      <WorkspaceBridge>
+        <header className="kb-team-header">
+          <strong>KitBundle</strong>
+          <nav>
+            {(
+              [
+                ["/app", "Products", "offers"],
+                ["/app/bundles", "Bundles", "offers"],
+                ["/app/gifts", "Free gifts", "gifts"],
+                ["/app/packing", "Packing lists", "packing"],
+                ["/app/history", "History", "history"],
+                ["/app/notifications", "Notifications", "notifications"],
+                ["/app/management", "Management", "management"],
+              ] as const
+            )
+              .filter(([, , page]) => canAccess(actor, page))
+              .map(([path, label]) => (
+                <Link key={path} to={path}>
+                  {label}
+                </Link>
+              ))}
+          </nav>
+          <span>{actor.name}</span>
+          <form method="post" action="/staff-logout">
+            <button className="kb-btn">Sign out</button>
+          </form>
+        </header>
+        <Outlet />
+      </WorkspaceBridge>
+    );
   return (
     <AppBridgeProvider apiKey={apiKey}>
       <NavMenu>
@@ -80,9 +126,48 @@ export default function App() {
 
 // Shopify needs Remix to catch some thrown responses, so that their headers are included in the response.
 export function ErrorBoundary() {
-  return boundary.error(useRouteError());
+  const error = useRouteError();
+  if (
+    isRouteErrorResponse(error) &&
+    [403, 503].includes(error.status) &&
+    typeof error.data === "string" &&
+    /Lark|permission|administrator|workspace|history|operation/i.test(
+      error.data,
+    )
+  )
+    return (
+      <main
+        style={{
+          maxWidth: 640,
+          margin: "12vh auto",
+          padding: 32,
+          fontFamily: "system-ui",
+        }}
+      >
+        <h1>
+          {error.status === 403
+            ? "KitBundle access"
+            : "Please review this operation"}
+        </h1>
+        <p>{error.data}</p>
+        <p>
+          <a href="/app">Return to the workspace</a>
+        </p>
+        <form method="post" action="/staff-logout">
+          <button>Sign out</button>
+        </form>
+      </main>
+    );
+  return boundary.error(error);
 }
 
 export const headers: HeadersFunction = (headersArgs) => {
-  return boundary.headers(headersArgs);
+  const headers = new Headers(boundary.headers(headersArgs));
+  if (workspaceEnabled()) {
+    Object.entries(privateHeaders()).forEach(([key, value]) =>
+      headers.set(key, value),
+    );
+    headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  }
+  return headers;
 };

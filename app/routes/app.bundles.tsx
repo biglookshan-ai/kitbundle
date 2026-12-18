@@ -1,6 +1,6 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { useLoaderData } from "@remix-run/react";
-import { authenticate } from "../shopify.server";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { buildOffersOverview } from "../models/addon-config.server";
 import {
   OfferBrowser,

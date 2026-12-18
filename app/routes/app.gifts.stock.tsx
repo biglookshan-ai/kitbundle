@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "@remix-run/node";
-import { authenticate } from "../shopify.server";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { stockAndPrice } from "../modules/gifts/stock.server";
 
 /** GET ?ids=gid,gid… → live stock per location + price (rows on screen). */

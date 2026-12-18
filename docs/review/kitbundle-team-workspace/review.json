@@ -1,0 +1,51 @@
+{
+  "slug": "kitbundle-team-workspace",
+  "title": "KitBundle team workspace and shared bundles",
+  "title_zh": "KitBundle 同事后台、共用 Bundle 与清单",
+  "summary": "Lark team access, manually selected bundle entrances, managed packing lists, history and notification settings.",
+  "summary_zh": "飞书账号入口、逐套手动指定共用产品页、清单编辑、操作历史和通知设置。",
+  "areas": [
+    "product",
+    "module"
+  ],
+  "project": "KitBundle",
+  "deploy": [
+    "app",
+    "theme",
+    "admin"
+  ],
+  "pages": [
+    {
+      "id": "workspace",
+      "name": "Team workspace",
+      "name_zh": "同事管理后台",
+      "path": "/app",
+      "isNew": true
+    },
+    {
+      "id": "product",
+      "name": "Shared bundle product page",
+      "name_zh": "产品页直接选购共用套装",
+      "path": "/products/example",
+      "isNew": true
+    }
+  ],
+  "rounds": [
+    {
+      "option": "A",
+      "optionName": "Manual shared entrances and managed packing",
+      "optionName_zh": "手动共用入口与清单管理",
+      "notes": "Interactive example data. Customers select and add the canonical complete bundle on this product page. The preview cart is simulated and does not contact Shopify.",
+      "notes_zh": "可交互演示数据。顾客在当前产品页直接选择并加入原 Bundle 全套商品；演示购物车不连接正式 Shopify。",
+      "files": {
+        "workspace": {
+          "d": "workspace.html"
+        },
+        "product": {
+          "d": "product.html"
+        }
+      },
+      "resolves": []
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import { withProductWrite } from "./product-write.server";
+import { publishSharedBundles } from "./bundle-presentation.server";
 import prisma from "../db.server";
 import { syncOfferTag } from "./shop-settings.server";
 import {
@@ -38,7 +40,11 @@ type AdminGraphql = {
 export async function readConfig(
   admin: AdminGraphql,
   productId: string,
-): Promise<{ product: ProductSummary | null; config: AddonConfig }> {
+): Promise<{
+  product: ProductSummary | null;
+  config: AddonConfig;
+  digest: string | null;
+}> {
   const response = await admin.graphql(
     `#graphql
       query AddonConfig($id: ID!, $ns: String!, $key: String!) {
@@ -49,6 +55,7 @@ export async function readConfig(
           featuredImage { url }
           metafield(namespace: $ns, key: $key) {
             value
+            compareDigest
           }
         }
       }`,
@@ -62,7 +69,8 @@ export async function readConfig(
   );
   const json = await response.json();
   const product = json?.data?.product;
-  if (!product) return { product: null, config: { ...EMPTY_CONFIG } };
+  if (!product)
+    return { product: null, config: { ...EMPTY_CONFIG }, digest: null };
   return {
     product: {
       id: product.id,
@@ -71,6 +79,7 @@ export async function readConfig(
       image: product.featuredImage?.url ?? null,
     },
     config: parseConfig(product.metafield?.value),
+    digest: product.metafield?.compareDigest ?? null,
   };
 }
 
@@ -84,10 +93,43 @@ export async function saveConfig(
   shop: string,
   product: ProductSummary,
   config: AddonConfig,
+  compareDigest?: string | null,
+): Promise<{ ok: boolean; userErrors: string[] }> {
+  const save = () =>
+    saveConfigUnlocked(admin, shop, product, config, compareDigest);
+  if (
+    compareDigest === undefined &&
+    config.groups.every((group) => group.display === undefined)
+  )
+    return save();
+  try {
+    return await withProductWrite(shop, product.id, save);
+  } catch (error) {
+    return {
+      ok: false,
+      userErrors: [
+        error instanceof Error
+          ? error.message
+          : "The product could not be saved. Reload before retrying.",
+      ],
+    };
+  }
+}
+
+async function saveConfigUnlocked(
+  admin: AdminGraphql,
+  shop: string,
+  product: ProductSummary,
+  config: AddonConfig,
+  compareDigest?: string | null,
 ): Promise<{ ok: boolean; userErrors: string[] }> {
   const hasGroups = config.groups.length > 0;
   const hasLiveOffer = config.groups.some(
-    (g) => !g.archived && !g.hidden && !g.storefrontHidden && g.accessories.length > 0,
+    (g) =>
+      !g.archived &&
+      !g.hidden &&
+      !g.storefrontHidden &&
+      g.accessories.length > 0,
   );
 
   // Search tags that were present before this save (to prune ones now removed).
@@ -97,6 +139,7 @@ export async function saveConfig(
   const oldTags = searchTagsFromSummaries(parseSummaries(prevRow?.groupsJson));
 
   if (!hasGroups) {
+    await publishSharedBundles(admin, shop, product, config);
     await clearMetafield(admin, product.id);
     await deleteBundleCards(admin, product.id);
     await prisma.bundleConfig.deleteMany({
@@ -124,6 +167,7 @@ export async function saveConfig(
             key: METAFIELD_KEY,
             type: "json",
             value: JSON.stringify(config),
+            ...(compareDigest !== undefined ? { compareDigest } : {}),
           },
         ],
       },
@@ -164,6 +208,16 @@ export async function saveConfig(
   await syncOfferTag(admin, shop, product.id, hasLiveOffer);
   await syncCodeTags(admin, product.id, oldTags, searchTagsFromConfig(config));
   await writeBundleCards(admin, product, config);
+  try {
+    await publishSharedBundles(admin, shop, product, config);
+  } catch (error) {
+    return {
+      ok: false,
+      userErrors: [
+        `Bundle saved, but shared pages need another save: ${error instanceof Error ? error.message : "Publishing failed"}`,
+      ],
+    };
+  }
 
   return { ok: true, userErrors: [] };
 }
@@ -260,7 +314,11 @@ async function writeBundleCards(
   config: AddonConfig,
 ): Promise<void> {
   const kits = config.groups.filter(
-    (g) => !g.archived && !g.hidden && !g.storefrontHidden && groupBucket(g) === "bundle",
+    (g) =>
+      !g.archived &&
+      !g.hidden &&
+      !g.storefrontHidden &&
+      groupBucket(g) === "bundle",
   );
   if (kits.length === 0) {
     await deleteBundleCards(admin, product.id);
@@ -269,19 +327,36 @@ async function writeBundleCards(
   const ids = new Set<string>([product.id]);
   for (const g of kits) for (const a of g.accessories) ids.add(a.productId);
 
-  const { prices, info, variants, compareAt: originals } = await fetchProductPrices(admin, [...ids]);
+  const {
+    prices,
+    info,
+    variants,
+    compareAt: originals,
+  } = await fetchProductPrices(admin, [...ids]);
   const toCents = (n: number) => Math.round(n * 100);
 
   const cards = kits.map((g) => {
     const pct = clampPercent(g.discountPercent);
     const rep = (pid: string, allowed?: string[]) => {
-      const all=variants[pid] || [], v=(allowed?.length ? all.filter(x => allowed.includes(x.id)) : all)[0];
-      const now=v?.price ?? (Number(prices[pid]) || 0);
-      return {now,was:Math.max(now,v?.compareAt ?? (Number(originals[pid]) || now))};
+      const all = variants[pid] || [],
+        v = (
+          allowed?.length ? all.filter((x) => allowed.includes(x.id)) : all
+        )[0];
+      const now = v?.price ?? (Number(prices[pid]) || 0);
+      return {
+        now,
+        was: Math.max(now, v?.compareAt ?? (Number(originals[pid]) || now)),
+      };
     };
-    const components=[rep(product.id,g.mainVariantIds),...g.accessories.map(a => rep(a.productId,a.variantIds))];
-    const compareAt = components.reduce((s,x) => s + toCents(x.was),0);
-    const price = components.reduce((s,x) => s + Math.round(toCents(x.now) * (1-pct/100)),0);
+    const components = [
+      rep(product.id, g.mainVariantIds),
+      ...g.accessories.map((a) => rep(a.productId, a.variantIds)),
+    ];
+    const compareAt = components.reduce((s, x) => s + toCents(x.was), 0);
+    const price = components.reduce(
+      (s, x) => s + Math.round(toCents(x.now) * (1 - pct / 100)),
+      0,
+    );
     const images = g.accessories
       .map((a) => info[a.productId]?.image)
       .filter(Boolean);
@@ -377,7 +452,11 @@ export type VariantOption = {
   /** True original (compare-at) of this variant; equals price when not on sale. */
   compareAt?: number;
 };
-export type ProductMeta = { title: string; handle: string; image: string | null };
+export type ProductMeta = {
+  title: string;
+  handle: string;
+  image: string | null;
+};
 
 /**
  * Live prices (major units) + variant lists + current title/handle/image for a

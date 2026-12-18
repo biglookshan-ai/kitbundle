@@ -1,3 +1,4 @@
+import { useAppBridge } from "../team/bridge";
 /**
  * Offer lists (bundles / sale bundles / add-ons) on the kb kit: search, type
  * filter, Simple/Detailed, "Show more". Also the shared Offers section frame,
@@ -376,9 +377,10 @@ export function OfferEmpty({
 
 /** Reusable product picker → navigate to that product's editor. */
 export function useConfigureProduct() {
+  const shopify = useAppBridge();
   const navigate = useNavigate();
   return async () => {
-    const picked = await window.shopify.resourcePicker({
+    const picked = await shopify.resourcePicker({
       type: "product",
       action: "select",
       multiple: false,

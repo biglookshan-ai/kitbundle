@@ -682,10 +682,10 @@
     plan.bundles.forEach(function(b){
       var q=b.qty||1;paid.push({variantId:String(b.mainVariantId||main.id),handle:ctx.mainHandle,quantity:q});
       b.items.forEach(function(it){paid.push({variantId:String(it.id),quantity:q});});
-      (b.gifts||[]).forEach(function(it){gifts.push({variantId:String(it.id),quantity:q,included:!!it.included,bundleId:b.bid||null});});
+      (b.gifts||[]).forEach(function(it){gifts.push({variantId:String(it.id),quantity:q,included:!!it.included,handle:it.handle||null,title:it.title||null,image:it.image||null,bundleId:b.bid||null});});
     });
     var campaignPicks=[];
-    liveCampaigns().forEach(function(c){if(c.included)return;chosenGifts(c).forEach(function(h){campaignPicks.push({campaign:c,handle:h,quantity:giftQtyOf(c,h)*addUnitsOf(plan),chosen:giftVariantChoice[c.id+"|"+h]});});});
+    liveCampaigns().forEach(function(c){chosenGifts(c).forEach(function(h){campaignPicks.push({campaign:c,handle:h,quantity:giftQtyOf(c,h)*addUnitsOf(plan),chosen:giftVariantChoice[c.id+"|"+h]});});});
     var signature=JSON.stringify([paid,gifts,plan.bundles.map(function(b){return [b.bid,b.qty];}),campaignPicks.map(function(p){return [p.campaign.id,p.handle,p.quantity,p.chosen];})]);
     if(ctx.purchaseSignature===signature)return;ctx.purchaseSignature=signature;
     Promise.all(campaignPicks.map(function(p){return fetchProduct(p.handle).then(function(data){
@@ -698,10 +698,10 @@
       });
       var choice=giftVariantChoice[key]||p.chosen;
       var v=offered.find(function(x){return String(x.id)===String(choice);})||firstAvailableIn(offered);
-      if(v)gifts.push({variantId:String(v.id),handle:p.handle,quantity:p.quantity,included:false,campaignId:String(p.campaign.id)});
+      if(v)gifts.push({variantId:String(v.id),handle:p.handle,quantity:p.quantity,included:!!c.included,title:data.title+(v.title&&v.title!=="Default Title"?" — "+v.title:""),image:data.featured_image,campaignId:String(p.campaign.id)});
     });})).then(function(){
       if(ctx.purchaseSignature!==signature)return;
-      var detail={selectionVersion:2,mainVariantId:String(main.id),quantity:addUnitsOf(plan),plainMainQuantity:plan.mainsForAddons||0,paid:paid,gifts:gifts,bundleIds:plan.bundles.map(function(b){return b.bid;}),bundleGroups:plan.bundles.map(function(b){return {id:b.bid,quantity:b.qty||1};})};
+      var detail={selectionVersion:2,mainVariantId:String(main.id),quantity:addUnitsOf(plan),plainMainQuantity:plan.mainsForAddons||0,paid:paid,gifts:gifts,bundleIds:plan.bundles.map(function(b){return b.bid;}),bundleGroups:plan.bundles.map(function(b){return {id:b.bid,quantity:b.qty||1,mainVariantId:String(b.mainVariantId||main.id)};})};
       ctx.root.__cgpPurchaseSelection=detail;
       document.dispatchEvent(new CustomEvent("cgp:purchase-selection",{detail:detail}));
     });

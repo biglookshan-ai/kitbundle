@@ -1,3 +1,4 @@
+import { normalizeDisplay, normalizePacking, type BundleDisplay, type PackingDocument } from "./bundle-presentation";
 /**
  * Shared, client-safe add-on config types + pure helpers.
  *
@@ -74,6 +75,9 @@ export type AddonGroup = {
   storefrontHidden?: boolean;
   /** Keep an existing lens combo deal on the main of a zero-discount kit. */
   allowMainComboDeal?: boolean;
+
+  display?: BundleDisplay;
+  packing?: PackingDocument;
 
   // ---- bundle-only ----
   /**
@@ -411,6 +415,8 @@ function migrateGroup(g: any): AddonGroup {
   };
 
   if (type === "bundle") {
+    if(g?.display) group.display = normalizeDisplay(g.display);
+    if(g?.packing) group.packing = normalizePacking(g.packing);
     if (g?.roundBundlePerUnit === true) group.roundBundlePerUnit = true;
     if (Number.isFinite(Number(g?.bundleCompareAtPrice)) && Number(g.bundleCompareAtPrice) > 0) group.bundleCompareAtPrice = Math.round(Number(g.bundleCompareAtPrice) * 100) / 100;
     const gifts = parseAccessories(g?.gifts);

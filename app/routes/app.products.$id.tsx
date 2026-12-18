@@ -1,3 +1,7 @@
+import { PackingEditor } from "../components/PackingEditor";
+import { normalizeDisplay, type DisplayProduct } from "../models/bundle-presentation";
+import { paidMembers, validatePresentations } from "../models/bundle-presentation.server";
+import { withWorkspaceAction } from "../team/activity.server";
 import {
   useState,
   useCallback,
@@ -8,8 +12,8 @@ import {
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { redirect } from "@remix-run/node";
 import { Link, useLoaderData, useFetcher } from "@remix-run/react";
-import { useAppBridge } from "@shopify/app-bridge-react";
-import { authenticate } from "../shopify.server";
+import { useAppBridge } from "../team/bridge";
+import { workspaceEnabled, workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { canConfigureProduct } from "../models/plan.server";
 import {
   readConfig,
@@ -69,7 +73,7 @@ import {
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const productId = `gid://shopify/Product/${params.id}`;
-  const { product, config } = await readConfig(admin, productId);
+  const { product, config, digest } = await readConfig(admin, productId);
   if (!product) {
     throw new Response("Product not found", { status: 404 });
   }
@@ -96,6 +100,13 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { prices, compareAt, variants, info, inventory, currency } =
     await fetchProductPrices(admin, ids);
 
+  const paidByGroup: Record<string,DisplayProduct[]> = {};
+  const paidWarnings: string[] = [];
+  for (const group of config.groups.filter(g=>g.type==='bundle')) {
+    try { paidByGroup[group.id] = await paidMembers(admin,product,group,variants); }
+    catch(error) { paidWarnings.push(`${group.title}: ${error instanceof Error?error.message:'Unable to verify members.'}`); }
+  }
+
   // Self-heal: a limited offer's time-gated discount node can go missing (e.g. it
   // was created before the Function was deployed), which silently charges the base
   // price. Check node status on load; if any is missing, re-run reconcile to
@@ -103,7 +114,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   let offerHealError: string | null = null;
   let offerStatus = await checkLimitedOfferNodes(admin, product, config);
   const missing = Object.values(offerStatus).some((s) => !s.hasNode);
-  if (missing) {
+  if (missing && !workspaceEnabled()) {
     const heal = await reconcileLimitedOffers(admin, product, config);
     if (heal.userErrors.length > 0) offerHealError = heal.userErrors.join("; ");
     offerStatus = await checkLimitedOfferNodes(admin, product, config);
@@ -113,7 +124,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const giftInfo = await getProductGiftInfo(admin, session.shop, product.id);
 
   return {
-    product,
+    product, digest,
     mainImages,
     config,
     prices,
@@ -123,12 +134,12 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     inventory,
     currency,
     offerStatus,
-    offerHealError,
-    giftInfo,
+    offerHealError: [offerHealError,...paidWarnings].filter(Boolean).join("; ") || null,
+    giftInfo, paidByGroup, paidWarnings,
   };
 };
 
-export const action = async ({ request, params }: ActionFunctionArgs) => {
+export const action = async ({ request, params }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { admin, session, billing } = await authenticate.admin(request);
   const productId = `gid://shopify/Product/${params.id}`;
 
@@ -144,7 +155,9 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     return { ok: false, error: "Invalid configuration payload." };
   }
 
-  const { product } = await readConfig(admin, productId);
+  const { product, digest: currentDigest } = await readConfig(admin, productId);
+  const submittedDigest = String(formData.get('digest') || '');
+  if (submittedDigest !== (currentDigest || '')) return {ok:false,error:'Another person changed this product. Reload the editor before saving.'};
   if (!product) return { ok: false, error: "Product not found." };
 
   parsed.groups = (parsed.groups ?? []).map((g) => {
@@ -184,6 +197,8 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
   // Bundle codes are customer-facing (search / deep-link / cart / order), so they
   // must be present and unique within the product before we save.
+  const groupIds=new Set<string>();
+  if(parsed.groups.some(g=>typeof g.id!=='string'||!g.id||g.id.length>100||groupIds.has(g.id)||!groupIds.add(g.id)))return {ok:false,error:'Each group needs its own stable ID. Reload the editor before saving.'};
   const seenCodes = new Map<string, string>();
   for (const g of parsed.groups) {
     if (!g.code) {
@@ -231,20 +246,26 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     }
     group.gifts = gifts.map(({discountPercent: _ignored, ...gift}) => gift);
   }
-  const result = await saveConfig(admin, session.shop, product, parsed);
+  try {
+    const allIds=[product.id,...parsed.groups.flatMap(g=>g.accessories.map(a=>a.productId))];
+    const {variants}=await fetchProductPrices(admin,allIds);
+    await validatePresentations(admin,product,parsed,variants);
+  } catch(error) { return {ok:false,error:error instanceof Error?error.message:'Unable to verify shared pages.'}; }
+  const result = await saveConfig(admin, session.shop, product, parsed, currentDigest);
   if (!result.ok) {
-    return { ok: false, error: result.userErrors.join("; ") };
+    return { ok: false, partial:result.userErrors.some(message=>/saved, but/i.test(message)), error: result.userErrors.join("; ") };
   }
 
   const reconcile = await reconcileLimitedOffers(admin, product, parsed);
   if (reconcile.userErrors.length > 0) {
     return {
       ok: false,
+      partial: true,
       error: `Saved, but limited offers had issues: ${reconcile.userErrors.join("; ")}`,
     };
   }
   return redirect("/app");
-};
+});
 
 const LIMITED_MODE_OPTIONS = [
   { label: "Revert to normal bundle price", value: "revert" },
@@ -322,7 +343,7 @@ export default function ProductConfig() {
   const {
     product,
     mainImages,
-    config: initial,
+    config: initial, digest,
     prices,
     compareAt,
     variants,
@@ -331,12 +352,14 @@ export default function ProductConfig() {
     currency,
     offerStatus,
     offerHealError,
-    giftInfo,
+    giftInfo, paidByGroup,
   } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
   const shopify = useAppBridge();
 
   const [groups, setGroups] = useState<AddonGroup[]>(initial.groups);
+  const [editingDigest,setEditingDigest] = useState(digest);
+  const editingProduct = useRef(product.id);
   const [tab, setTab] = useState(0);
   const [priceMap, setPriceMap] = useState<Record<string, number>>(prices);
   const compareMap = compareAt;
@@ -347,6 +370,10 @@ export default function ProductConfig() {
       info,
     );
   const isSaving = fetcher.state !== "idle";
+  useEffect(()=>{
+    if(editingProduct.current===product.id)return;
+    editingProduct.current=product.id;setGroups(initial.groups);setEditingDigest(digest);setPriceMap(prices);setVariantMap(variants);setInfoMap(info);setTab(0);
+  },[product.id,initial.groups,digest,prices,variants,info]);
 
   // Report a failed save as an admin toast too (success redirects away).
   useEffect(() => {
@@ -514,8 +541,8 @@ export default function ProductConfig() {
 
   const save = useCallback(() => {
     const payload: AddonConfig = { version: 1, groups };
-    fetcher.submit({ config: JSON.stringify(payload) }, { method: "POST" });
-  }, [groups, fetcher]);
+    fetcher.submit({ config: JSON.stringify(payload), digest: editingDigest || "" }, { method: "POST" });
+  }, [groups, fetcher, editingDigest]);
 
   const numericId = product.id.replace("gid://shopify/Product/", "");
   const activeGroups = groups.filter((g) => !g.archived);
@@ -661,6 +688,7 @@ export default function ProductConfig() {
               >
                 <GroupCard
                   group={group}
+                  paidMembers={paidByGroup[group.id] || [{id:product.id,title:product.title,handle:product.handle},...group.accessories.filter(a=>!a.included).map(a=>({id:a.productId,title:a.title,handle:a.handle}))]}
                   productHandle={product.handle}
                   codeError={codeErrorFor(group)}
                   offerWarning={offerWarningFor(group)}
@@ -923,7 +951,7 @@ const GROUP_TONE = (isFree: boolean, limitedOn: boolean, isBundle: boolean) =>
   isFree ? "ok" : limitedOn ? "warn" : isBundle ? "info" : undefined;
 
 function GroupCard({
-  group,
+  group, paidMembers,
   productHandle,
   codeError,
   offerWarning,
@@ -947,6 +975,7 @@ function GroupCard({
   onUpdateAccessory,
 }: {
   group: AddonGroup;
+  paidMembers: DisplayProduct[];
   productHandle: string;
   codeError?: string;
   offerWarning?: string;
@@ -1289,6 +1318,11 @@ function GroupCard({
                   ) : null}
                 </LField>
               ) : null}
+
+              {isBundle ? <div className="kb-box"><h3>Shared product pages</h3><Checkbox label="Share this bundle on selected additional member pages" checked={!!group.display?.enabled} onChange={enabled=>onChange({display:{...normalizeDisplay(group.display),enabled}})} />
+                {group.display?.enabled ? <><p className="kb-sub">The original product keeps its current entry. Choose additional member pages where customers can select and buy this complete bundle directly. Saving never enables other bundles or all products automatically. Save new components first to refresh native-kit membership.</p>{paidMembers.filter(p=>p.handle!==productHandle).map(p=><Checkbox key={p.id} label={p.title} checked={group.display!.products.some(x=>x.id===p.id)} onChange={checked=>onChange({display:{enabled:true,products:checked?[...group.display!.products,p]:group.display!.products.filter(x=>x.id!==p.id)}})}/>)}</>:null}
+                <h3>What’s included</h3><PackingEditor value={group.packing} images={mainImages} onChange={packing=>onChange({packing})}/>
+              </div>:null}
 
               {/* Deep-link (bundle only): just the link + a "?" for how to use it. */}
               {isBundle ? <Checkbox label="Hide the storefront entry; keep existing carts eligible" checked={!!group.storefrontHidden} onChange={v=>onChange({storefrontHidden:v})} /> : null}

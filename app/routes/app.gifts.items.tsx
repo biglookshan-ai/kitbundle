@@ -1,8 +1,9 @@
+import { withWorkspaceAction } from "../team/activity.server";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { Link, useFetcher, useLoaderData } from "@remix-run/react";
 import { useEffect, useState } from "react";
-import { useAppBridge } from "@shopify/app-bridge-react";
-import { authenticate } from "../shopify.server";
+import { useAppBridge } from "../team/bridge";
+import { workspaceAuthenticate as authenticate } from "../team/auth.server";
 import { ensureCoverage, coverageUpdatedAt } from "../modules/gifts/coverage.server";
 import { buildGiftViews } from "../modules/gifts/views.server";
 import {
@@ -59,7 +60,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { admin, session } = await authenticate.admin(request);
   const form = await request.formData();
   const intent = form.get("intent");
@@ -93,7 +94,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     };
   }
   return { ok: false, message: null, error: "Unknown action" };
-};
+});
 
 type Show = "all" | "unused" | "active" | "risk";
 

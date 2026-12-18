@@ -1,0 +1,41 @@
+{
+  "slug": "kitbundle-shared-bundle",
+  "title": "Shared bundles and What’s included",
+  "title_zh": "共用套装同页选购与清单",
+  "summary": "Manually selected product pages offer one canonical complete bundle, with synchronized packing contents and optional gift choices.",
+  "summary_zh": "手动指定产品页，直接选择同一套完整 Bundle，清单、可选赠品和必含配件随选择同步。",
+  "areas": [
+    "product",
+    "module"
+  ],
+  "project": "KitBundle",
+  "deploy": [
+    "app",
+    "theme",
+    "admin"
+  ],
+  "pages": [
+    {
+      "id": "product",
+      "name": "Shared bundle product page",
+      "name_zh": "产品页直接选购共用套装",
+      "path": "/products/example",
+      "isNew": true
+    }
+  ],
+  "rounds": [
+    {
+      "option": "A",
+      "optionName": "Manual shared entrances and managed packing",
+      "optionName_zh": "手动共用入口与清单管理",
+      "notes": "Interactive example data. Customers select and add the canonical complete bundle on this product page. The preview cart is simulated and does not contact Shopify.",
+      "notes_zh": "可交互演示数据。顾客在当前产品页直接选择并加入原 Bundle 全套商品；演示购物车不连接正式 Shopify。",
+      "files": {
+        "product": {
+          "d": "product.html"
+        }
+      },
+      "resolves": []
+    }
+  ]
+}

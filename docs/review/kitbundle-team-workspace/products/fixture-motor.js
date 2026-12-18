@@ -1,0 +1,1 @@
+{"id": 2, "handle": "fixture-motor", "title": "Motor", "price": 8600, "variants": [{"id": 21, "title": "Default Title", "price": 8600, "available": true}]}

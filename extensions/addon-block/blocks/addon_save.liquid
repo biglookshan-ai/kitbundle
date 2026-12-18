@@ -1,3 +1,12 @@
+{%- assign kb_shared = product.metafields.custom.kb_shared_bundles.value -%}
+{%- assign kb_packing = product.metafields.custom.kb_packing.value -%}
+<div data-kb-shared-root data-product-id="{{ product.id }}" hidden>
+  <script type="application/json" data-kb-shared-data>{{ kb_shared | json | replace: '</', '<\/' }}</script>
+</div>
+<script type="application/json" data-kb-packing-data>{"campaigns":{{ product.metafields.custom.gift_trigger.value | json | replace: '</', '<\/' }},"packing":{{ kb_packing | json | replace: '</', '<\/' }},"groups":{{ product.metafields.custom.addon_config.value.groups | json | replace: '</', '<\/' }}}</script>
+<script src="{{ 'shared-bundle-core.js' | asset_url }}" defer></script>
+<script src="{{ 'shared-bundle-ui.js' | asset_url }}" defer></script>
+<script src="{{ 'bundle-presentation.js' | asset_url }}" defer></script>
 {%- assign addon_config = product.metafields.custom.addon_config -%}
 {%- assign gift_trigger = product.metafields.custom.gift_trigger -%}
 {%- assign has_addon = false -%}

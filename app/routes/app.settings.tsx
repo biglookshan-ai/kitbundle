@@ -1,8 +1,9 @@
+import { withWorkspaceAction } from "../team/activity.server";
 import { useEffect, useState } from "react";
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { useLoaderData, useFetcher } from "@remix-run/react";
-import { useAppBridge } from "@shopify/app-bridge-react";
-import { authenticate } from "../shopify.server";
+import { useAppBridge } from "../team/bridge";
+import { workspaceEnabled, workspaceAuthenticate as authenticate } from "../team/auth.server";
 import {
   ensureFunctionDiscount,
   findDiscountFunctionId,
@@ -26,7 +27,7 @@ import {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
-  await ensureFunctionDiscount(admin).catch(() => {}); // self-heal
+  if (!workspaceEnabled()) await ensureFunctionDiscount(admin).catch(() => {}); // self-heal
   const [functionId, existing, settings] = await Promise.all([
     findDiscountFunctionId(admin),
     findExistingDiscount(admin),
@@ -40,7 +41,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-export const action = async ({ request }: ActionFunctionArgs) => {
+export const action = async ({ request }: ActionFunctionArgs) => withWorkspaceAction(request, async () => {
   const { admin, session } = await authenticate.admin(request);
   const form = await request.formData();
   const intent = String(form.get("intent") || "activate");
@@ -52,7 +53,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return { ok: true, settings };
   }
   return await ensureFunctionDiscount(admin);
-};
+});
 
 export default function Settings() {
   const { functionId, activated, status, settings } =

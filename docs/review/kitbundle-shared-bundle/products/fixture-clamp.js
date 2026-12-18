@@ -1,0 +1,1 @@
+{"id": 4, "handle": "fixture-clamp", "title": "Rod Clamp Kit", "price": 0, "variants": [{"id": 41, "title": "Default Title", "price": 0, "available": true}]}

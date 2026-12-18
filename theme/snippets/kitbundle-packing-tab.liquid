@@ -1,0 +1,9 @@
+{% doc %}
+  Mounts managed packing contents and preserves the existing tab as a fallback.
+  @param {product} product - The current product
+  @param {string} fallback - Existing rendered packing tab
+{% enddoc %}
+<div data-kb-packing-tab>
+  <div data-kb-packing-fallback>{{ fallback }}</div>
+  <div data-kb-packing-content hidden></div>
+</div>

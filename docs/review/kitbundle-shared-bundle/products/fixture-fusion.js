@@ -1,0 +1,1 @@
+{"id": 1, "handle": "fixture-fusion", "title": "Fusion", "price": 18900, "variants": [{"id": 11, "title": "Default Title", "price": 18900, "available": true}]}
