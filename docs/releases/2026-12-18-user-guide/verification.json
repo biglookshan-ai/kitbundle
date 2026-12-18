@@ -1,0 +1,82 @@
+{
+  "release": {
+    "build": "kitbundle-guide-20261218-r2",
+    "image": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:8e19b674d3298db27119f5ec8c40b4e62f63e052b396710dd45c2afb9984b0e5",
+    "previous": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:00823d61eec3253ab66f203bb9addd299e15f52457f593ee31c0d2d028bc8e07"
+  },
+  "source": {
+    "app/team/policy.ts": "1fcacff3833fb199fd44e5b052bdd3a3e9d9f4910bb36bc0fdf76c6b2f5d0269",
+    "app/team/auth.server.ts": "7c3d4c5d99f34e219802167b33ee1a23d7b2ccc58ea4387d31dccc4256a9f88e",
+    "app/routes/app.tsx": "51d90222a03f2d89accbf14070808d3b85a6a451105d283613140332db524ccc",
+    "app/routes/app.guide.tsx": "d42c0214bb57faeae16f37751f409bd57ff5b7271896998c990548fdaaa81717",
+    "app/routes/app.guide[.]md.ts": "19b2c2113c23843acb3968ed8fa6d4c17f8e8aaa88e495d006d20740ee2e5c81",
+    "app/content/user-guide.json": "be55caad2246dafb2a536dd92ba0060ff1deca3494732f67b1620d014ea1c2f7",
+    "app/content/user-guide.types.ts": "d8f91ef12a2f4c0dbf60a9e9f6904fa8dfb24e8a9604248ab4346b3d74a7f357",
+    "app/ui/guide.css": "2de1dffe8c795f80a069ba3a0c31127b6e7fc2a6a22277d3d09cb565847481c0"
+  },
+  "health": {
+    "ok": true,
+    "build": "kitbundle-guide-20261218-r2",
+    "team": true
+  },
+  "unchangedBusinessTables": {
+    "bundleConfig": {
+      "count": 7,
+      "sha256": "8474fbdc52debc71f469effeb613eeecfbe22907f561c122a84785918ea1108c"
+    },
+    "giftCampaign": {
+      "count": 17,
+      "sha256": "2205103a234c1aec21afd3a45211cdc3fd13c34baa8e7503e928ebb9b736ad27"
+    },
+    "giftCoverage": {
+      "count": 470,
+      "sha256": "6624b9a37e97aa81933704ba2654994224909088191c7b3ed05203c84ea6aa68"
+    },
+    "giftStamp": {
+      "count": 439,
+      "sha256": "8892e95de0a88a98d6ae2577747449f71659672ca679e4bc344ae8f7b0491656"
+    },
+    "giftOnlyMark": {
+      "count": 1,
+      "sha256": "30fd7207ead57599ea6a9fd922754be9691961fdf3e2afdf1e25efd95fa4f9f0"
+    },
+    "shopSettings": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "workspaceSettings": {
+      "count": 1,
+      "sha256": "f185eda2fa237d156887718956788eacdb9094a15a62addc200a9171af99514f"
+    },
+    "bundleDisplay": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "productPacking": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  },
+  "chapters": 20,
+  "checks": {
+    "targetedTests": 12,
+    "typecheck": "pass",
+    "sourceLint": "pass",
+    "isolatedBuild": "pass",
+    "anonymousPage": "303 to Lark login",
+    "anonymousDownload": "303 to Lark login",
+    "liveAdminRead": "20 chapters",
+    "liveSearch": "Show Includes card -> correct single chapter",
+    "liveTocNavigation": "chapter 7",
+    "liveMarkdownDownload": {
+      "valid": true,
+      "chapters": 20,
+      "sha256": "8a283b4c6306f34946c452767d7fe9c9abcc4ddf60cf280a883d556641e248ef"
+    },
+    "print": "print control and print stylesheet present; no physical print submitted"
+  },
+  "limits": [
+    "No external Lark messages or colleague invitations sent",
+    "No product configuration, prices, campaign, database schema or Shopify extension update"
+  ]
+}

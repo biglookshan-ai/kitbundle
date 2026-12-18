@@ -20,7 +20,8 @@ export type WorkspaceActor = {
   role: WorkspaceRole;
   pages: WorkspacePage[];
 };
-export function pageForPath(path: string): WorkspacePage {
+export function pageForPath(path: string): WorkspacePage | "guide" {
+  if (path === "/app/guide" || path === "/app/guide.md") return "guide";
   if (/^\/app\/(settings|management|discount|plan)(\/|$)/.test(path))
     return "management";
   if (/^\/app\/history(\/|$)/.test(path)) return "history";
@@ -31,10 +32,12 @@ export function pageForPath(path: string): WorkspacePage {
 }
 export function canAccess(
   actor: WorkspaceActor,
-  page: WorkspacePage,
+  page: WorkspacePage | "guide",
   write = false,
 ): boolean {
   if (actor.role === "pending" || actor.role === "disabled") return false;
+  if (page === "guide")
+    return !write && ["viewer", "editor", "admin"].includes(actor.role);
   if (actor.role === "admin") return true;
   if (page === "management" || !actor.pages.includes(page)) return false;
   // Reading / acknowledging your own notifications is available to viewers.

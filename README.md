@@ -1,5 +1,8 @@
 # KitBundle
 
+- [在线使用手册](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/guide)（公司 Lark 登录）
+- [手册 Markdown](docs/manual/KitBundle-使用手册.md)
+
 KitBundle 是 CineGearPro 自用的套装、加购优惠、赠品及包装清单管理应用，使用 Shopify Function 执行购物车折扣。
 
 当前部署及使用以 PROGRESS.md 和对应发布记录为准。PLAN.md 的早期 App Store 规划保留作历史参考。

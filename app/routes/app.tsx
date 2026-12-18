@@ -97,6 +97,7 @@ export default function App() {
                   {label}
                 </Link>
               ))}
+            <Link to="/app/guide">使用手册</Link>
           </nav>
           <span>{actor.name}</span>
           <form method="post" action="/staff-logout">
@@ -117,6 +118,7 @@ export default function App() {
         <Link to="/app/addons">Add-ons</Link>
         <Link to="/app/gifts">Free gifts</Link>
         <Link to="/app/settings">Settings</Link>
+        <Link to="/app/guide">使用手册</Link>
         {billingEnabled ? <Link to="/app/plan">Plan</Link> : null}
       </NavMenu>
       <Outlet />

@@ -13,6 +13,19 @@ const actor = (role: WorkspaceActor["role"]): WorkspaceActor => ({
   pages: ["offers", "history", "notifications"],
 });
 describe("workspace permissions", () => {
+  it("allows active members to read the guide without granting any business page or write access", () => {
+    for (const role of ["viewer", "editor", "admin"] as const) {
+      const person = { ...actor(role), pages: [] };
+      expect(canAccess(person, "guide")).toBe(true);
+      expect(canAccess(person, "guide", true)).toBe(false);
+      if (role !== "admin") expect(canAccess(person, "offers")).toBe(false);
+    }
+    expect(canAccess(actor("pending"), "guide")).toBe(false);
+    expect(canAccess(actor("disabled"), "guide")).toBe(false);
+    expect(pageForPath("/app/guide")).toBe("guide");
+    expect(pageForPath("/app/guide.md")).toBe("guide");
+    expect(pageForPath("/app/guide/unrelated")).toBe("offers");
+  });
   it("requires assigned access and enforces viewing versus editing on the server", () => {
     expect(canAccess(actor("pending"), "offers")).toBe(false);
     expect(canAccess(actor("disabled"), "offers")).toBe(false);

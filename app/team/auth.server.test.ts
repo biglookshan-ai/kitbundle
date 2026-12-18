@@ -47,6 +47,30 @@ beforeEach(() => {
   });
 });
 describe("Lark workspace server boundary", () => {
+  it("opens the guide to a packing-only viewer while retaining business permissions", async () => {
+    mocks.member.mockResolvedValue({
+      role: "viewer",
+      avatar: "",
+      pagesJson: '["packing"]',
+    });
+    expect((await requireWorkspaceActor(request("/app/guide"))).role).toBe(
+      "viewer",
+    );
+    await expect(
+      requireWorkspaceActor(request("/app/bundles")),
+    ).rejects.toMatchObject({ status: 403 });
+    mocks.member.mockResolvedValue({
+      role: "disabled",
+      avatar: "",
+      pagesJson: '["packing"]',
+    });
+    await expect(
+      requireWorkspaceActor(request("/app/guide")),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      requireWorkspaceActor(new Request(origin + "/app/guide")),
+    ).rejects.toMatchObject({ status: 303 });
+  });
   it("cannot use embedded Shopify authentication to bypass an enabled Lark gate", async () => {
     await expect(
       workspaceAuthenticate.admin(new Request(origin + "/app")),

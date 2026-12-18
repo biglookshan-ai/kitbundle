@@ -194,7 +194,7 @@ export async function requireWorkspaceActor(
     if (target)
       throw go(`/app/${target === "management" ? "management" : target}`);
   }
-  if (!canAccess(actor, page as WorkspacePage, write))
+  if (!canAccess(actor, page as WorkspacePage | "guide", write))
     throw new Response(
       actor.role === "pending"
         ? "Your Lark account is signed in. Ask an administrator to enable KitBundle access."
