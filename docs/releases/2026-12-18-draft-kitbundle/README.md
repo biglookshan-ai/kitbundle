@@ -1,18 +1,19 @@
 # KitBundle 手动开单 · 2026-12-18
 
+- **状态** 临时版已上线并授权，当前由 [CGP-Stock & Dispatch-Dev](https://dev.shopify.com/dashboard/209995382/apps/442631127041/versions/1301679570945) 承载。独立应用已发布但未安装，原 KitBundle 团队版未动。
+- **使用** Drafts 列表点 More actions → CGP · New KitBundle draft。混选先保存单品，再在开放草稿的 More actions 点 CGP · Add KitBundle。旧的无前缀入口仍受原应用的权限限制。
+- **核验** 正式店商品与草稿试算通过，未点最终保存。8 套都用同款主商品单买 1 件加 1 套试算，单买行价格均保持原价。SF12-TW 为 £375，1 件 Included 和 4 件赠品 £0。拒绝赠品的 2 套合计 £750，保留 2 件 Included。已有优惠的草稿上同组合试算 £347.77，须核对原单优惠、市场、税费和原有行的变化。没有真实创建、改写或发送订单。
+- **维护** 源码和装卸工具在 cgp-kitbundle-draft 独立目录，参见 HOSTS.md。Stock 仅在打包时引入。迁回前先验证 KitBundle 自身有草稿访问权限，独立应用通过身份验证不会自动给原公开应用授予订单数据权限。
+
+## 原应用历史
+
 正式发布 [kitbundle-drafts-20261218-r2](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301596569601)，发布时 Shopify 已回读 active。发布前比对发现 R1 缺少 12/14 的赠品选款与库存修复，因此未启用 R1。R2 使用 Shopify 回读的广州配置，仅添加 write_draft_orders 权限。发布确认清单里只有两个新后台操作及权限有差异。正式商品页的 addon-save.js、addon-save.css、cart-guard.js 上线前后逐字节一致，原折扣与校验程序均保留。随后另一条工作线发布了 [kitbundle-team-20261218-r1](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301605842945)，已在版本页核实保留两个 Draft 入口及 write_draft_orders。不能用本次归档覆盖团队版本。
 
-正式 Draft 菜单可见，授权更新后应用会话已确认 write_draft_orders。按 SF12-TW 命中 1 套，当前 7 个配置主品核对无漏项。应用端调用 draftOrderCalculate 被 Shopify 拒绝访问 CalculatedDraftOrder，需在[开发者后台](https://dev.shopify.com/dashboard/209995382/apps/399021932545/settings/protected_customer_data)处理 Protected customer data 一级权限。本人验证后确认 Store management 已保存，权限申请状态仍为 Draft（0/9），正式店重试两次均被拒绝。未选择姓名、电话、地址或邮箱字段，未代填数据保护问卷。试算通过前不要使用扩展开单。Draft 分支已修复配件请求返回顺序引起的误报，未重发团队版。
-
-经用户授权，单独建立 CGP-KitBundle Draft 自用应用，源码在同级目录 cgp-kitbundle-draft。保留原团队版本，不从此处部署独立应用。其入口以 CGP · 开头，开发与验证进度以独立应用的 PROGRESS.md 为准。
-
-- **状态** 已发布独立版本 [cgp-kitbundle-draft-2](https://dev.shopify.com/dashboard/209995382/apps/461756563457/versions/1301631205377)，还未安装到正式店。
-- **进度** 已核实 active，两个操作的 11 项构建测试通过。正式商品配置只读核对了 8 套，未创建或修改草稿。SF12-TW 默认 2 件付费商品、1 件 Included、4 件赠品。拒绝赠品保留 Included。
-- **下一步** [分发页面](https://dev.shopify.com/dashboard/209995382/apps/461756563457/distribution)要求开发者本人身份验证，Custom 目前禁用。验证后选择 Custom，仅绑定 cinegearpro.myshopify.com。一级权限 Store management 已按开发用途预选，须回读自用分发授权。不要申请姓名、电话、邮箱或地址。安装后先实际试算，确认赠品为零、普通商品未被误折和数量正确。
+正式 Draft 菜单可见，授权更新后应用会话已确认 write_draft_orders。按 SF12-TW 命中 1 套，当前 7 个配置主品核对无漏项。应用端调用 draftOrderCalculate 被 Shopify 拒绝访问 CalculatedDraftOrder，需在[开发者后台](https://dev.shopify.com/dashboard/209995382/apps/399021932545/settings/protected_customer_data)处理 Protected customer data 一级权限。本人验证后确认 Store management 已保存，权限申请状态仍为 Draft（0/9），正式店重试两次均被拒绝。未选择姓名、电话、地址或邮箱字段，未代填数据保护问卷。此限制只针对旧的无前缀入口。Draft 分支已修复配件请求返回顺序引起的误报，未重发团队版。
 
 ## 店员操作
 
-- 在 Orders → Drafts 的 More actions 选择 **Create draft with KitBundle**，或打开已保存、未发送账单的草稿，从 More actions 选择 **Add KitBundle**。先保存当前编辑。
+- 在 Orders → Drafts 的 More actions 选择 **CGP · New KitBundle draft**，或打开已保存、未发送账单的草稿，从 More actions 选择 **CGP · Add KitBundle**。先保存当前编辑。
 - 输入组合码（如 SF12-TW）、主品名或配件名，选款式、套数和赠品。No thanks 只放弃可选赠品。Review prices 先试算，再选择创建或加入。不会发送账单或完成订单。
 - 自动优惠对整张单生效。检查原有商品的价差提示。商品小计不代表客户最终应付金额，确认后核对 Shopify 的市场定价、运费、税和折扣。保存后 Shopify 将组件显示为独立行，在原生编辑器调数量不会自动联动，请同步核对所有组件和赠品。
 - 出现保存结果不确定提示时先回 Drafts 查看，不要立即重试。已发账单或合计超过 100 行的草稿不追加。
@@ -32,10 +33,10 @@
 - 后续用错序响应重新测试，R2 复现误报变价。Draft 分支将并行查询结果按原配置顺序写入，隔离副本 esbuild 构建后 11 项通过，TypeScript 通过。未改共享店铺版本。
 - 已登记的 test2 开发店在当前组织不可用。正式店没有创建、修改、发送或完成订单。
 
-## 权限待办
+## 原应用迁回前的权限待办
 
-[Shopify 官方说明](https://shopify.dev/docs/apps/launch/protected-customer-data) 中，公开分发正式店访问 Level 1 需要审核。现有 /privacy 尚未说明员工通过后台扩展处理草稿商品和金额，且仍指向旧的托管环境。若沿用公开分发，需核实现有协议、保留期限、加密与隐私说明，再由有依据的负责人完成问卷和提审。当前操作只在 Shopify 后台直接查询，不收集客户联系方式，草稿明细不存入 KitBundle 数据库。另一选项为获准后使用 Shopify 的[自用扩展应用](https://shopify.dev/docs/apps/build/app-extensions/build-extension-only-app)，仅安装于本店。不可直接将 KitBundle 原应用更改分发方式。
+[Shopify 官方说明](https://shopify.dev/docs/apps/launch/protected-customer-data) 中，公开分发正式店访问 Level 1 需要审核。现有 /privacy 尚未说明员工通过后台扩展处理草稿商品和金额，且仍指向旧的托管环境。若沿用公开分发，需核实现有协议、保留期限、加密与隐私说明，再由有依据的负责人完成问卷和提审。当前操作只在 Shopify 后台直接查询，不收集客户联系方式，草稿明细不存入 KitBundle 数据库。自用扩展应用已单独建好，尚未安装。不可直接将 KitBundle 原应用更改分发方式。
 
-## 回退
+## 原 KitBundle 版本回退（与临时入口分开）
 
 若当前版本仍是本次发布，获准后从 Shopify 开发者后台重新启用 kitbundle-transit-20261214-r2。若已有后续版本，仅移除本次两个 Draft 操作及无其他用途的新增权限。版本回退不会自动删除草稿。

@@ -1,12 +1,10 @@
 ## 2026-12-18 · Draft 套装搜索
 
-正式发布 [kitbundle-drafts-20261218-r2](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301596569601)，发布时 Shopify 已回读 active。发布前比对发现 R1 缺少 12/14 的赠品选款与库存修复，因此未启用 R1。R2 使用 Shopify 回读的广州配置，仅添加 write_draft_orders 权限。发布确认清单里只有两个新后台操作及权限有差异。正式商品页的 addon-save.js、addon-save.css、cart-guard.js 上线前后逐字节一致，原折扣与校验程序均保留。随后另一条工作线发布了 [kitbundle-team-20261218-r1](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301605842945)，已在版本页核实保留两个 Draft 入口及 write_draft_orders。不能用本次归档覆盖团队版本。 正式 Draft 菜单可见，授权更新后应用会话已确认 write_draft_orders。按 SF12-TW 命中 1 套，当前 7 个配置主品核对无漏项。应用端调用 draftOrderCalculate 被 Shopify 拒绝访问 CalculatedDraftOrder，需在[开发者后台](https://dev.shopify.com/dashboard/209995382/apps/399021932545/settings/protected_customer_data)处理 Protected customer data 一级权限。本人验证后确认 Store management 已保存，权限申请状态仍为 Draft（0/9），正式店重试两次均被拒绝。未选择姓名、电话、地址或邮箱字段，未代填数据保护问卷。试算通过前不要使用扩展开单。Draft 分支已修复配件请求返回顺序引起的误报，未重发团队版。
-
-经用户授权，单独建立 CGP-KitBundle Draft 自用应用，源码在同级目录 cgp-kitbundle-draft。保留原团队版本，不从此处部署独立应用。其入口以 CGP · 开头，开发与验证进度以独立应用的 PROGRESS.md 为准。
-
-- **状态** 已发布独立版本 [cgp-kitbundle-draft-2](https://dev.shopify.com/dashboard/209995382/apps/461756563457/versions/1301631205377)，还未安装到正式店。
-- **进度** 已核实 active，两个操作的 11 项构建测试通过。正式商品配置只读核对了 8 套，未创建或修改草稿。SF12-TW 默认 2 件付费商品、1 件 Included、4 件赠品。拒绝赠品保留 Included。
-- **下一步** [分发页面](https://dev.shopify.com/dashboard/209995382/apps/461756563457/distribution)要求开发者本人身份验证，Custom 目前禁用。验证后选择 Custom，仅绑定 cinegearpro.myshopify.com。一级权限 Store management 已按开发用途预选，须回读自用分发授权。不要申请姓名、电话、邮箱或地址。安装后先实际试算，确认赠品为零、普通商品未被误折和数量正确。 详见[发布记录](docs/releases/2026-12-18-draft-kitbundle/README.md)。
+- **状态** 临时版已上线并授权，当前由 [CGP-Stock & Dispatch-Dev](https://dev.shopify.com/dashboard/209995382/apps/442631127041/versions/1301679570945) 承载。独立应用已发布但未安装，原 KitBundle 团队版未动。
+- **使用** Drafts 列表点 More actions → CGP · New KitBundle draft。混选先保存单品，再在开放草稿的 More actions 点 CGP · Add KitBundle。旧的无前缀入口仍受原应用的权限限制。
+- **核验** 正式店商品与草稿试算通过，未点最终保存。8 套都用同款主商品单买 1 件加 1 套试算，单买行价格均保持原价。SF12-TW 为 £375，1 件 Included 和 4 件赠品 £0。拒绝赠品的 2 套合计 £750，保留 2 件 Included。已有优惠的草稿上同组合试算 £347.77，须核对原单优惠、市场、税费和原有行的变化。没有真实创建、改写或发送订单。
+- **维护** 源码和装卸工具在 cgp-kitbundle-draft 独立目录，参见 HOSTS.md。Stock 仅在打包时引入。迁回前先验证 KitBundle 自身有草稿访问权限，独立应用通过身份验证不会自动给原公开应用授予订单数据权限。
+- **记录** [历史和验收](docs/releases/2026-12-18-draft-kitbundle/README.md)。独立应用脚本从同级 cgp-kitbundle-draft 目录运行，未改原团队版。
 
 # 进度 · KitBundle
 
