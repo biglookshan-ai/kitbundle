@@ -1,6 +1,6 @@
 ## 2026-12-18 · Draft 套装搜索
 
-本地隔离验证完成，候选 kitbundle-drafts-20261218-r1 尚未发布。 支持 Draft 列表新建和已保存草稿追加，按组合码、产品名或配件搜索，选择款式、数量、赠品，保留 Included 并先试算。48 组前台回放、10 组后台模拟、76 项原有规则通过。详见[发布记录](docs/releases/2026-12-18-draft-kitbundle/README.md)。
+正式发布 [kitbundle-drafts-20261218-r2](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301596569601)，发布时 Shopify 已回读 active。发布前比对发现 R1 缺少 12/14 的赠品选款与库存修复，因此未启用 R1。R2 使用 Shopify 回读的广州配置，仅添加 write_draft_orders 权限。发布确认清单里只有两个新后台操作及权限有差异。正式商品页的 addon-save.js、addon-save.css、cart-guard.js 上线前后逐字节一致，原折扣与校验程序均保留。随后另一条工作线发布了 [kitbundle-team-20261218-r1](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301605842945)，版本说明保留 Draft，已回读该版本配置仍含 write_draft_orders。不能用本次归档覆盖团队版本。 正式 Draft 菜单可见，授权更新后应用会话已确认 write_draft_orders。按 SF12-TW 命中 1 套，当前 7 个配置主品核对无漏项。应用端调用 draftOrderCalculate 被 Shopify 拒绝访问 CalculatedDraftOrder，需在[开发者后台](https://dev.shopify.com/dashboard/209995382/apps/399021932545/settings/protected_customer_data)处理 Protected customer data 一级权限。选择 Store management 后保存时遇到真人验证，待确认保存状态。未选择姓名、电话、地址或邮箱字段，未代填数据保护问卷。未通过试算前不要依赖扩展开单。 详见[发布记录](docs/releases/2026-12-18-draft-kitbundle/README.md)。
 
 # 进度 · KitBundle
 
