@@ -1,3 +1,7 @@
+## 2026-12-18 · Draft 套装搜索
+
+本地隔离验证完成，候选 kitbundle-drafts-20261218-r1 尚未发布。 支持 Draft 列表新建和已保存草稿追加，按组合码、产品名或配件搜索，选择款式、数量、赠品，保留 Included 并先试算。48 组前台回放、10 组后台模拟、76 项原有规则通过。详见[发布记录](docs/releases/2026-12-18-draft-kitbundle/README.md)。
+
 # 进度 · KitBundle
 
 - **状态**: 公开分发(非 Plus 也能用 Function)· **已部署到正式店铺 cinegearpro,真实测试中** · **目前仅自家店使用**(2026-09-29 用户确认)· App Store 提审待定

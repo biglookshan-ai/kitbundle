@@ -1,0 +1,13 @@
+api_version = "2026-07"
+
+[[extensions]]
+# Change the merchant-facing name of the extension in locales/en.default.json
+name = "t:name"
+handle = "draft-kitbundle-create"
+type = "ui_extension"
+uid = "f3636661-08f5-4865-9685-06be67623538"
+
+# Only 1 target can be specified for each Admin action extension
+[[extensions.targeting]]
+module = "./src/ActionExtension.jsx"
+target = "admin.draft-order-index.action.render"
