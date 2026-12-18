@@ -1,3 +1,23 @@
+## 2026-12-18 · 关闭旧版草稿菜单（已上线）
+
+- **状态**：[kitbundle-hide-draft-20261218-r1](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301891088385) 已生效。
+- **进度**：100%
+- **一句话**：KitBundle 移除两个旧开单操作，正式店只保留 Stock 临时承载的两个 CGP 入口。
+
+## 🏁 最近完成
+
+- 比对 kitbundle-perf-20261218-r1，移除 draft-kitbundle-create、draft-kitbundle，其余 16 个模块配置和 12 个文件均一致。保留多套装折扣优化、赠品守卫、前台组件和全部权限。
+- 已用当前账号在正式店核对草稿列表和详情菜单，分别只显示 CGP · New KitBundle draft 和 CGP · Add KitBundle。未改写草稿、Stock 或员工角色。
+
+## 🔨 进行中
+
+- 员工的 Stock 访问权限由店方管理。未以其他员工身份测试。
+
+## ⏭ 下一步
+
+- 并行开发分支下次发布前须保留本次移除和前一版折扣优化。旧代码保存在 archive/legacy-draft，后续迁移请使用独立的 cgp-kitbundle-draft 模块。
+- 仅在本版本仍生效且出现回归时按授权恢复 kitbundle-perf-20261218-r1，这会重新显示旧菜单。
+
 ## 2026-12-18 · 多套装合单折扣（已上线）
 
 - **状态**：正式店版本 kitbundle-perf-20261218-r1 已生效。
