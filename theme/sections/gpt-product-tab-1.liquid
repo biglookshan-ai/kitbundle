@@ -1,0 +1,2680 @@
+{%- liquid
+  if product.id == 6996881473615 or product.id == 15184806510970
+    assign pdmovie_kit_packing = product.metafields.custom.pdmovie_kit_content.value.packing
+  endif
+-%}
+
+{% comment %}
+  产品选项卡模块 - 完整增强版
+  包含所有原有功能 + 多表格规格参数支持
+{% endcomment %}
+
+{%- style -%}
+  .section-{{ section.id }}-padding {
+  padding-top: {{ section.settings.padding_top | times: 0.75 | round: 0 }}px;
+  padding-bottom: {{ section.settings.padding_bottom | times: 0.75 | round: 0 }}px;
+  }
+
+  @media screen and (min-width: 750px) {
+  .section-{{ section.id }}-padding {
+  padding-top: {{ section.settings.padding_top }}px;
+  padding-bottom: {{ section.settings.padding_bottom }}px;
+  }
+  }
+  .product-tabs-{{ section.id }} {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 100px 16px 0 16px;
+  }
+  /* ====================== */
+  /* 选项卡头部样式 - 开始 */
+  /* ====================== */
+  .product-tabs__header-wrapper {
+  position: relative;
+  margin-bottom: 2rem;
+  }
+  .product-tabs__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: {{ section.settings.tab_spacing }}px;
+  border-bottom: 1px solid rgba(var(--color-foreground), 0.08);
+  position: relative;
+  }
+  .product-tabs__tab {
+  padding: {{ section.settings.tab_padding_vertical }}px {{ section.settings.tab_padding_horizontal }}px;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.3s ease;
+  font-weight: {{ section.settings.tab_font_weight }};
+  border: none;
+  background: transparent;
+  font-size: {{ section.settings.tab_font_size }}px;
+  color: rgba(var(--color-foreground), 0.6);
+  white-space: nowrap;
+  border-radius: {{ section.settings.tab_border_radius }}px;
+  }
+  .product-tabs__tab.active {
+  color: rgb(var(--color-foreground));
+  }
+  /* 下划线样式 */
+  .product-tabs__tab.underline-style.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: {{ section.settings.underline_height }}px;
+  background-color: {{ section.settings.underline_color }};
+  }
+  /* 按钮样式 */
+  .product-tabs__tab.button-style {
+  background-color: {{ section.settings.button_bg_color }};
+  color: {{ section.settings.button_text_color }};
+  border: 1px solid {{ section.settings.button_border_color }};
+  }
+  .product-tabs__tab.button-style.active {
+  background-color: {{ section.settings.button_active_bg_color }};
+  color: {{ section.settings.button_active_text_color }};
+  border-color: {{ section.settings.button_active_border_color }};
+  }
+  /* 药丸样式 */
+  .product-tabs__tab.pill-style {
+  background-color: {{ section.settings.pill_bg_color }};
+  color: {{ section.settings.pill_text_color }};
+  border-radius: 50px;
+  margin-bottom: 15px;
+  }
+  .product-tabs__tab.pill-style.active {
+  background-color: {{ section.settings.pill_active_bg_color }};
+  color: {{ section.settings.pill_active_text_color }};
+  }
+  /* ====================== */
+  /* 移动端滑动选项卡 */
+  /* ====================== */
+  @media screen and (max-width: 749px) {
+  .product-tabs__header {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 10px;
+  margin-bottom: 1rem;
+  }
+  .product-tabs__header::-webkit-scrollbar {
+  display: none;
+  }
+  .product-tabs__header-wrapper {
+  position: relative;
+  }
+  .product-tabs__header-wrapper::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background-color: rgba(var(--color-foreground), 0.08);
+  }
+  .product-tabs__tab {
+  flex: 0 0 auto;
+  }
+  }
+  /* ====================== */
+  /* 选项卡内容样式 */
+  /* ====================== */
+  .product-tabs-{{ section.id }} .product-tabs__tab.hidden {
+  display: none !important;
+  }
+  .product-tabs__content {
+  display: none;
+  }
+  .product-tabs__description {
+  max-width: 1200px;
+  margin: 0;
+  }
+  .product-tabs__content.active {
+  display: block;
+  animation: fadeIn 0.3s ease;
+  }
+  @keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+  }
+  /* ====================== */
+  /* 规格参数表格样式 - 开始 */
+  /* ====================== */
+  .specs-table {
+  margin: 2rem 0;
+  overflow-x: auto;
+  }
+  .specs-table .no-data {
+  text-align: center;
+  padding: 2rem;
+  background: #f8f9fa;
+  border-radius: 4px;
+  }
+  .specs-table .debug-info {
+  background: #f8f9fa;
+  padding: 15px;
+  margin-top: 20px;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  }
+  /* 移动端样式 */
+  @media screen and (max-width: 749px) {
+  .specs-table {
+  overflow-x: auto;
+  }
+  .specs-table table {
+  min-width: 100%;
+  }
+  }
+  /* ====================== */
+  /* 规格参数表格样式 - 结束 */
+  /* ====================== */
+  
+  /* ====================== */
+  /* 自定义短代码按钮样式 */
+  /* ====================== */
+  .custom-shortcode-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 15px;
+      padding: 8px 24px;
+      font-size: 14px;
+      color: rgba(var(--color-foreground), 0.75);
+      background-color: transparent;
+      border: 1px solid rgba(var(--color-foreground), 0.15);
+      border-radius: 4px;
+      text-decoration: none;
+      transition: all 0.3s ease;
+  }
+  .custom-shortcode-button:hover {
+      border-color: rgba(var(--color-foreground), 0.5);
+      background-color: rgba(var(--color-foreground), 0.04);
+      color: rgb(var(--color-foreground));
+  }
+
+  /* 自定义内容样式 */
+  .custom-content {
+  display: flex;
+  flex-direction: column;
+  gap: {{ section.settings.block_spacing }}px;
+  }
+  .custom-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 20px;
+  border-radius: 12px;
+  background-color: {{ section.settings.block_bg_color }};
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  }
+  .custom-block:hover {
+  transform: translateY(-5px);
+  }
+  .custom-block-image {
+  border-radius: 8px;
+  overflow: hidden;
+  transition: transform 0.3s ease;
+  }
+  .custom-block-image:hover img {
+  transform: scale(1.05);
+  }
+  .custom-block-image img {
+  width: 100%;
+  height: auto;
+  display: block;
+  transition: transform 0.5s ease;
+  }
+  .custom-block-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  }
+  .custom-block-heading {
+  margin: 0;
+  font-weight: 700;
+  position: relative;
+  padding-bottom: 10px;
+  }
+  .custom-block-heading::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 50px;
+  height: 3px;
+  background: {{ section.settings.heading_underline_color }};
+  border-radius: 2px;
+  }
+  .custom-block-body {
+  line-height: 1.6;
+  }
+  .custom-block-body p {
+  margin: 0.5em 0;
+  }
+  @media (min-width: 750px) {
+  .custom-block:not(.stacked) {
+  flex-direction: row;
+  align-items: flex-start;
+  }
+  .custom-block.reverse:not(.stacked) {
+  flex-direction: row-reverse;
+  }
+  .custom-block.stacked {
+  flex-direction: column;
+  }
+  }
+  /* 动态应用每个区块的样式 */
+  {% for block in section.blocks %}
+  {% if block.type == 'specifications_table' %}
+  /* 规格参数表格样式 */
+  #tab-content-{{ block.id }} .specs-table h3 {
+  font-size: {{ block.settings.title_font_size }}px;
+  margin-bottom: 1rem;
+  color: {{ block.settings.title_color }};
+  font-family: {{ block.settings.title_font_family }};
+  }
+  #tab-content-{{ block.id }} .specs-table table {
+  width: {{ block.settings.table_width }};
+  border-collapse: collapse;
+  min-width: 500px;
+  border-spacing: {{ block.settings.cell_spacing }}px;
+  }
+
+  /*新增结束*/
+
+  #tab-content-{{ block.id }} .specs-table th {
+  text-align: left;
+  font-weight: 600;
+  padding: {{ block.settings.header_padding_vertical }}px {{ block.settings.header_padding_horizontal }}px;
+  font-family: {{ block.settings.header_font_family }};
+  font-size: {{ block.settings.header_font_size }}px;
+  color: {{ block.settings.header_text_color }};
+  background-color: transparent;
+  }
+  #tab-content-{{ block.id }} .specs-table td {
+  padding: {{ block.settings.cell_padding_vertical }}px {{ block.settings.cell_padding_horizontal }}px;
+  font-family: {{ block.settings.cell_font_family }};
+  font-size: {{ block.settings.cell_font_size }}px;
+  color: {{ block.settings.cell_text_color }};
+  }
+  /* 斑马条纹 */
+  #tab-content-{{ block.id }} .specs-table tr:nth-child(even) {
+  background-color: {{ block.settings.even_row_bg_color }};
+  }
+  #tab-content-{{ block.id }} .specs-table tr:nth-child(odd) {
+  background-color: {{ block.settings.odd_row_bg_color }};
+  }
+  /* 行悬停效果 */
+  #tab-content-{{ block.id }} .specs-table tbody tr:hover {
+  background-color: {{ block.settings.row_hover_color }} !important;
+  }
+  /* 标题行样式 */
+  #tab-content-{{ block.id }} .specs-table .title-row td {
+  font-size: {{ block.settings.title_row_font_size }}px;
+  color: {{ block.settings.title_row_text_color }};
+  font-family: {{ block.settings.title_row_font_family }};
+  font-weight: {{ block.settings.title_row_font_weight }};
+  padding: {{ block.settings.title_row_padding_vertical }}px {{ block.settings.title_row_padding_horizontal }}px;
+  text-align: {{ block.settings.title_row_text_align }};
+  border: none;
+  background-color: transparent;
+  }
+  /* 多表格样式 */
+  #tab-content-{{ block.id }} .specs-table .table-title {
+  font-size: {{ block.settings.multi_table_title_size }}px;
+  color: {{ block.settings.multi_table_title_color }};
+  font-family: {{ block.settings.multi_table_title_font }};
+  font-weight: {{ block.settings.multi_table_title_weight }};
+  margin: {{ block.settings.multi_table_title_margin }}px 0;
+  padding: {{ block.settings.multi_table_title_padding }}px;
+  border-bottom: {{ block.settings.multi_table_title_border }}px solid {{ block.settings.multi_table_title_border_color }};
+  }
+  #tab-content-{{ block.id }} .specs-table .table-container {
+  margin-bottom: {{ block.settings.table_spacing }}px;
+  }
+  /* 桌面端隐藏表头 */
+  {% if block.settings.desktop_hide_header %}
+  @media screen and (min-width: 750px) {
+  #tab-content-{{ block.id }} .specs-table thead {
+  display: none;
+  }
+  }
+  {% endif %}
+  /* 移动端样式 */
+  @media screen and (max-width: 749px) {
+  #tab-content-{{ block.id }} .specs-table h3 {
+  font-size: {{ block.settings.mobile_title_font_size }}px;
+  }
+  #tab-content-{{ block.id }} .specs-table table {
+  width: {{ block.settings.mobile_table_width }};
+  min-width: unset;
+  }
+  #tab-content-{{ block.id }} .specs-table th {
+  font-size: {{ block.settings.mobile_header_font_size }}px;
+  padding: {{ block.settings.mobile_header_padding_vertical }}px {{ block.settings.mobile_header_padding_horizontal }}px;
+  }
+  #tab-content-{{ block.id }} .specs-table td {
+  font-size: {{ block.settings.mobile_cell_font_size }}px;
+  padding: {{ block.settings.mobile_cell_padding_vertical }}px {{ block.settings.mobile_cell_padding_horizontal }}px;
+  }
+  #tab-content-{{ block.id }} .specs-table .title-row td {
+  font-size: {{ block.settings.mobile_title_row_font_size }}px;
+  padding: {{ block.settings.mobile_title_row_padding_vertical }}px {{ block.settings.mobile_title_row_padding_horizontal }}px;
+  }
+  #tab-content-{{ block.id }} .specs-table .table-title {
+  font-size: {{ block.settings.mobile_multi_table_title_size }}px;
+  margin: {{ block.settings.mobile_table_spacing }}px 0;
+  }
+  #tab-content-{{ block.id }} .specs-table .table-container {
+  margin-bottom: {{ block.settings.mobile_table_spacing }}px;
+  }
+  {% if block.settings.mobile_hide_header %}
+  #tab-content-{{ block.id }} .specs-table thead {
+  display: none;
+  }
+  {% endif %}
+  {% if block.settings.mobile_single_column %}
+  #tab-content-{{ block.id }} .specs-table tr {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 10px;
+  border-radius: {{ block.settings.border_radius }}px;
+  }
+  #tab-content-{{ block.id }} .specs-table td {
+  border: none;
+  border-bottom: {{ block.settings.inner_border_width }}px {{ block.settings.inner_border_style }} {{ block.settings.inner_border_color }};
+  padding: 8px 12px;
+  }
+  #tab-content-{{ block.id }} .specs-table td:first-child {
+  font-weight: bold;
+  color: {{ block.settings.mobile_label_color }};
+  }
+  #tab-content-{{ block.id }} .specs-table td:last-child {
+  border-bottom: none;
+  }
+  #tab-content-{{ block.id }} .specs-table .title-row td {
+  border-bottom: none;
+  text-align: center;
+  }
+  {% endif %}
+  }
+  {% elsif block.type == 'custom_content' %}
+  /* 自定义内容区块样式 */
+  {% for i in (1..3) %}
+  {% assign heading_size_setting = 'heading_size_' | append: i %}
+  {% assign heading_color_setting = 'heading_color_' | append: i %}
+  {% assign text_size_setting = 'text_size_' | append: i %}
+  {% assign text_color_setting = 'text_color_' | append: i %}
+  {% assign line_height_setting = 'line_height_' | append: i %}
+  {% assign text_align_setting = 'text_align_' | append: i %}
+  {% assign image_border_radius_setting = 'image_border_radius_' | append: i %}
+  {% assign image_width_setting = 'image_width_' | append: i %}
+  {% assign image_width_mobile_setting = 'image_width_mobile_' | append: i %}
+  {% assign heading_size_mobile_setting = 'heading_size_mobile_' | append: i %}
+  {% assign text_size_mobile_setting = 'text_size_mobile_' | append: i %}
+  #tab-content-{{ block.id }} .custom-block-{{ i }} .custom-block-heading {
+  font-size: {{ block.settings[heading_size_setting] }}px;
+  color: {{ block.settings[heading_color_setting] }};
+  }
+  #tab-content-{{ block.id }} .custom-block-{{ i }} .custom-block-body {
+  font-size: {{ block.settings[text_size_setting] }}px;
+  color: {{ block.settings[text_color_setting] }};
+  line-height: {{ block.settings[line_height_setting] }};
+  text-align: {{ block.settings[text_align_setting] }};
+  }
+  #tab-content-{{ block.id }} .custom-block-{{ i }} .custom-block-image {
+  border-radius: {{ block.settings[image_border_radius_setting] }}px;
+  }
+  @media (min-width: 750px) {
+  #tab-content-{{ block.id }} .custom-block-{{ i }}:not(.stacked) .custom-block-image {
+  flex: 0 0 {{ block.settings[image_width_setting] }}%;
+  }
+  #tab-content-{{ block.id }} .custom-block-{{ i }}:not(.stacked) .custom-block-text {
+  flex: 1;
+  }
+  }
+  @media (max-width: 749px) {
+  #tab-content-{{ block.id }} .custom-block-{{ i }} .custom-block-heading {
+  font-size: {{ block.settings[heading_size_mobile_setting] }}px;
+  }
+  #tab-content-{{ block.id }} .custom-block-{{ i }} .custom-block-body {
+  font-size: {{ block.settings[text_size_mobile_setting] }}px;
+  }
+  #tab-content-{{ block.id }} .custom-block-{{ i }} .custom-block-image {
+  width: {{ block.settings[image_width_mobile_setting] }}%;
+  margin: 0 auto;
+  }
+  }
+  {% endfor %}
+  {% endif %}
+  {% endfor %}
+{%- endstyle -%}
+
+<div class="product-tabs product-tabs-{{ section.id }} color-{{ section.settings.color_scheme }} section-{{ section.id }}-padding">
+    <div class="product-tabs__header-wrapper">
+        <div class="product-tabs__header">
+            {%- for block in section.blocks -%}
+                {%- liquid
+                    assign should_show_tab = true
+                    
+                    # 根据block类型判断是否显示
+                    case block.type
+                                                when 'cgp_faq'
+                            # FAQ 系统:产品/品类/店铺精选全为空时隐藏整个 tab
+                            assign cgp_faq_k1 = 'product-' | append: product.id
+                            assign cgp_faq_pf = metaobjects.cgp_faq_index[cgp_faq_k1].faqs.value
+                            assign cgp_faq_th = product.type | handleize
+                            assign cgp_faq_k2 = 'type-' | append: cgp_faq_th
+                            assign cgp_faq_cf = metaobjects.cgp_faq_index[cgp_faq_k2].faqs.value
+                            assign cgp_faq_sf = metaobjects.cgp_faq_index['store'].faqs.value
+                            assign cgp_faq_any = false
+                            if cgp_faq_pf and cgp_faq_pf.size > 0
+                                assign cgp_faq_any = true
+                            endif
+                            if cgp_faq_cf and cgp_faq_cf.size > 0
+                                assign cgp_faq_any = true
+                            endif
+                            if block.settings.show_store_tier and cgp_faq_sf and cgp_faq_sf.size > 0
+                                assign cgp_faq_any = true
+                            endif
+                            unless cgp_faq_any
+                                assign should_show_tab = false
+                            endunless
+
+                        when 'description'
+                            # 产品描述：如果产品描述为空则隐藏
+                            if product.description == blank or product.description == "<p></p>"
+                                assign should_show_tab = false
+                            endif
+                            
+                        when 'specifications_table'
+                            # 规格参数：检查 custom.specifications metafield
+                            assign metafield_value = product.metafields.custom.specifications.value
+                            unless metafield_value
+                                assign should_show_tab = false
+                            endunless
+                            
+                        when 'custom_content'
+                            # 自定义内容：检查三个区块是否都有内容
+                            assign has_content = false
+                            for i in (1..3)
+                                assign image_setting = 'image_' | append: i
+                                assign text_setting = 'text_' | append: i
+                                assign heading_setting = 'heading_' | append: i
+                                
+                                if block.settings[image_setting] != blank or block.settings[text_setting] != blank or block.settings[heading_setting] != blank
+                                    assign has_content = true
+                                    break
+                                endif
+                            endfor
+                            
+                            unless has_content
+                                assign should_show_tab = false
+                            endunless
+                            
+                        when 'product_detail'
+                            # 产品详情模块：新排版(CGP Product Page Builder)或旧模块(product_blocks / product_modules)任一有就显示
+                            assign pb_has = product.metafields['app--447788056577'].pb_html.value
+                            if product.metafields.custom.product_blocks.value == blank and product.metafields.custom.product_modules.value == blank and pb_has == blank
+                                assign should_show_tab = false
+                            endif
+                            
+                        when 'product_package'
+                            # 产品清单模块：检查 custom.product_package_content metafield
+                            assign package_metafield = product.metafields.custom.product_package_content.value
+                            unless package_metafield
+                                if pdmovie_kit_packing == blank
+                                    assign should_show_tab = false
+                                endif
+                            endunless
+
+                        when 'product_package_2'
+                            # 产品清单模块v2：检查 custom.product_package_content_2 metafield
+                             assign package_metafield_2 = product.metafields.custom.product_package_content_2.value
+                            unless package_metafield_2
+                                assign should_show_tab = false
+                            endunless
+
+                    endcase
+                -%}
+                
+                <button class="product-tabs__tab {{ section.settings.tab_style }}-style{% if forloop.first %} active{% endif %}{% unless should_show_tab %} hidden{% endunless %}" 
+                        data-tab="{{ block.id }}" 
+                        {{ block.shopify_attributes }}>
+                    {{ block.settings.title | default: block.type }}
+                </button>
+            {%- endfor -%}
+        </div>
+    </div>
+    
+    <div class="product-tabs__content-wrapper">
+        {%- for block in section.blocks -%}
+            {%- liquid
+                assign should_show_content = true
+                
+                # 同样的逻辑判断内容是否显示
+                case block.type
+                                        when 'cgp_faq'
+                        # FAQ 系统:产品/品类/店铺精选全为空时隐藏整个 tab
+                        assign cgp_faq_k1 = 'product-' | append: product.id
+                        assign cgp_faq_pf = metaobjects.cgp_faq_index[cgp_faq_k1].faqs.value
+                        assign cgp_faq_th = product.type | handleize
+                        assign cgp_faq_k2 = 'type-' | append: cgp_faq_th
+                        assign cgp_faq_cf = metaobjects.cgp_faq_index[cgp_faq_k2].faqs.value
+                        assign cgp_faq_sf = metaobjects.cgp_faq_index['store'].faqs.value
+                        assign cgp_faq_any = false
+                        if cgp_faq_pf and cgp_faq_pf.size > 0
+                            assign cgp_faq_any = true
+                        endif
+                        if cgp_faq_cf and cgp_faq_cf.size > 0
+                            assign cgp_faq_any = true
+                        endif
+                        if block.settings.show_store_tier and cgp_faq_sf and cgp_faq_sf.size > 0
+                            assign cgp_faq_any = true
+                        endif
+                        unless cgp_faq_any
+                            assign should_show_content = false
+                        endunless
+
+                    when 'description'
+                        if product.description == blank or product.description == "<p></p>"
+                            assign should_show_content = false
+                        endif
+                        
+                    when 'specifications_table'
+                        assign metafield_value = product.metafields.custom.specifications.value
+                        unless metafield_value
+                            assign should_show_content = false
+                        endunless
+                        
+                    when 'custom_content'
+                        assign has_content = false
+                        for i in (1..3)
+                            assign image_setting = 'image_' | append: i
+                            assign text_setting = 'text_' | append: i
+                            assign heading_setting = 'heading_' | append: i
+                            
+                            if block.settings[image_setting] != blank or block.settings[text_setting] != blank or block.settings[heading_setting] != blank
+                                assign has_content = true
+                                break
+                            endif
+                        endfor
+                        
+                        unless has_content
+                            assign should_show_content = false
+                        endunless
+                        
+                    when 'product_detail'
+                        assign pb_has = product.metafields['app--447788056577'].pb_html.value
+                        if product.metafields.custom.product_blocks.value == blank and product.metafields.custom.product_modules.value == blank and pb_has == blank
+                            assign should_show_content = false
+                        endif
+                        
+                    when 'product_package'
+                        assign package_metafield = product.metafields.custom.product_package_content.value
+                        unless package_metafield
+                            if pdmovie_kit_packing == blank
+                                assign should_show_content = false
+                            endif
+                        endunless
+
+                    when 'product_package_2'
+                        assign package_metafield_2 = product.metafields.custom.product_package_content_2.value
+                        unless package_metafield_2
+                            assign should_show_content = false
+                        endunless
+                endcase
+            -%}
+            
+            {% if should_show_content %}
+            <div class="product-tabs__content{% if forloop.first %} active{% endif %}" id="tab-content-{{ block.id }}">
+                {%- case block.type -%}
+                    {%- when 'description' -%}
+                        <div class="product-tabs__description rte">
+                            {{ product.description }}
+                        </div>
+                    
+                    {%- when 'specifications_table' -%}
+                        {% liquid 
+                            # 原有的规格参数表格代码保持不变
+                            assign specifications_array = null
+                            assign tables_array = null
+                            assign metafield_value = product.metafields.custom.specifications.value
+                            
+                            # 调试信息
+                            assign debug_info = ''
+                            if metafield_value
+                                assign debug_info = debug_info | append: '✅ 找到 custom.specifications metafield<br>'
+                                # 检查是否是数组格式
+                                if metafield_value.first
+                                    # 检查是否是对象数组（多表格）
+                                    if metafield_value.first.title != blank or metafield_value.first.specifications != blank
+                                        assign tables_array = metafield_value
+                                        assign debug_info = debug_info | append: '✅ 多表格结构解析成功<br>'
+                                    else
+                                        # 单一表格结构（向后兼容）
+                                        assign specifications_array = metafield_value
+                                        assign debug_info = debug_info | append: '✅ 单一表格结构解析成功<br>'
+                                    endif
+                                else
+                                    # metafield 类型必须是 JSON（.value 自动解析成数组）；文本类型存 JSON 字符串这里读不到
+                                    assign debug_info = debug_info | append: '❌ metafield 不是数组：请确认 custom.specifications 类型为 JSON，且顶层是数组<br>'
+                                endif
+                            else
+                                assign debug_info = debug_info | append: '❌ 未找到 custom.specifications metafield<br>'
+                            endif
+                            
+                            if tables_array
+                                assign debug_info = debug_info | append: '✅ 找到 ' | append: tables_array.size | append: ' 个表格<br>'
+                            elsif specifications_array
+                                assign debug_info = debug_info | append: '✅ 找到 ' | append: specifications_array.size | append: ' 个规格参数<br>'
+                            endif
+                        %}
+                        <div class="specs-table">
+                            {% if tables_array or specifications_array %}
+                                {% if block.settings.title != blank %}
+                                    <h3>{{ block.settings.title }}</h3>
+                                {% endif %}
+                                {% comment %} 多表格显示 {% endcomment %}
+                                {% if tables_array %}
+                                    {% for table in tables_array %}
+                                        <div class="table-container">
+                                            {% if table.title != blank %}
+                                                <h4 class="table-title">{{ table.title }}</h4>
+                                            {% endif %}
+                                            <table>
+                                                <thead>
+                                                    <tr>
+                                                        <th>{{ block.settings.header_param_label | default: 'Specification' }}</th>
+                                                        <th>{{ block.settings.header_value_label | default: 'Value' }}</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {% for spec in table.specifications %}
+                                                        {% comment %} 处理值 {% endcomment %}
+                                                        {% assign parameter_value = spec.parameter | default: '' | strip %}
+                                                        {% assign value_value = '' %}
+                                                        {% if spec['value '] %}
+                                                            {% assign value_value = spec['value '] | default: '' | strip %}
+                                                        {% elsif spec.value %}
+                                                            {% assign value_value = spec.value | default: '' | strip %}
+                                                        {% endif %}
+                                                        {% comment %} 跳过两列都为空的行 {% endcomment %}
+                                                        {% if parameter_value != '' or value_value != '' %}
+                                                            {% comment %} 判断是否为标题行 {% endcomment %}
+                                                            {% assign is_title_row = false %}
+                                                            {% if parameter_value != '' and value_value == '' %}
+                                                                {% assign is_title_row = true %}
+                                                                {% assign title_text = parameter_value %}
+                                                            {% elsif parameter_value == '' and value_value != '' %}
+                                                                {% assign is_title_row = true %}
+                                                                {% assign title_text = value_value %}
+                                                            {% endif %}
+                                                            {% if is_title_row %}
+                                                                <tr class="title-row">
+                                                                    <td colspan="2">{{ title_text }}</td>
+                                                                </tr>
+                                                            {% else %}
+                                                                <tr>
+                                                                    <td>{{ parameter_value }}</td>
+                                                                    <td>{{ value_value }}</td>
+                                                                </tr>
+                                                            {% endif %}
+                                                        {% endif %}
+                                                    {% endfor %}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    {% endfor %}
+                                {% comment %} 单一表格显示（向后兼容） {% endcomment %}
+                                {% elsif specifications_array %}
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>{{ block.settings.header_param_label | default: 'Specification' }}</th>
+                                                <th>{{ block.settings.header_value_label | default: 'Value' }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for spec in specifications_array %}
+                                                {% comment %} 处理值 {% endcomment %}
+                                                {% assign parameter_value = spec.parameter | default: '' | strip %}
+                                                {% assign value_value = '' %}
+                                                {% if spec['value '] %}
+                                                    {% assign value_value = spec['value '] | default: '' | strip %}
+                                                {% elsif spec.value %}
+                                                    {% assign value_value = spec.value | default: '' | strip %}
+                                                {% endif %}
+                                                {% comment %} 跳过两列都为空的行 {% endcomment %}
+                                                {% if parameter_value != '' or value_value != '' %}
+                                                    {% comment %} 判断是否为标题行 {% endcomment %}
+                                                    {% assign is_title_row = false %}
+                                                    {% if parameter_value != '' and value_value == '' %}
+                                                        {% assign is_title_row = true %}
+                                                        {% assign title_text = parameter_value %}
+                                                    {% elsif parameter_value == '' and value_value != '' %}
+                                                        {% assign is_title_row = true %}
+                                                        {% assign title_text = value_value %}
+                                                    {% endif %}
+                                                    {% if is_title_row %}
+                                                        <tr class="title-row">
+                                                            <td colspan="2">{{ title_text }}</td>
+                                                        </tr>
+                                                    {% else %}
+                                                        <tr>
+                                                            <td>{{ parameter_value }}</td>
+                                                            <td>{{ value_value }}</td>
+                                                        </tr>
+                                                    {% endif %}
+                                                {% endif %}
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                {% endif %}
+                            {% elsif request.design_mode %}
+                                <div class="no-data">
+                                    <h4>规格参数未显示</h4>
+                                    <p>请检查以下可能的原因：</p>
+                                    <ul>
+                                        <li>产品metafield中是否添加了JSON数据</li>
+                                        <li>metafield键名是否为 <code>custom.specifications</code></li>
+                                        <li>JSON格式是否正确</li>
+                                        <li>Section是否添加到产品模板</li>
+                                    </ul>
+                                    <div class="debug-info">
+                                        <h5>调试信息：</h5>
+                                        <div>{{ debug_info }}</div>
+                                        <p>Metafield值预览：</p>
+                                        <pre>{{ metafield_value | json }}</pre>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    
+                    {%- when 'custom_content' -%}
+                        <div class="custom-content">
+                            {%- for i in (1..3) -%}
+                                {%- assign image_setting = 'image_' | append: i -%}
+                                {%- assign text_setting = 'text_' | append: i -%}
+                                {%- assign heading_setting = 'heading_' | append: i -%}
+                                {%- assign layout_setting = 'layout_' | append: i -%}
+                                {%- if block.settings[image_setting] != blank or block.settings[text_setting] != blank or block.settings[heading_setting] != blank -%}
+                                    <div class="custom-block custom-block-{{ i }} {% if block.settings[layout_setting] == 'reverse' %}reverse{% elsif block.settings[layout_setting] == 'stacked' %}stacked{% endif %}">
+                                        {%- if block.settings[image_setting] != blank -%}
+                                            <div class="custom-block-image">
+                                                {{ block.settings[image_setting] | image_url: width: 800 | image_tag: loading: 'lazy' }}
+                                            </div>
+                                        {%- endif -%}
+                                        {%- if block.settings[text_setting] != blank or block.settings[heading_setting] != blank -%}
+                                            <div class="custom-block-text">
+                                                {%- if block.settings[heading_setting] != blank -%}
+                                                    <h3 class="custom-block-heading">{{ block.settings[heading_setting] }}</h3>
+                                                {%- endif -%}
+                                                {%- if block.settings[text_setting] != blank -%}
+                                                    <div class="custom-block-body rte">
+                                                        {{ block.settings[text_setting] }}
+                                                    </div>
+                                                {%- endif -%}
+                                            </div>
+                                        {%- endif -%}
+                                    </div>
+                                {%- endif -%}
+                            {%- endfor -%}
+                        </div>
+                    
+                    {%- when 'product_detail' -%}
+                        <!-- 产品详情模块:有新排版(CGP Product Page Builder)显示新排版,否则照旧显示旧模块 -->
+                        {%- capture pb_out -%}{%- render 'cgp-pb-learn-more', product: product -%}{%- endcapture -%}
+                        {%- if pb_out != blank -%}
+                            {{ pb_out }}
+                        {%- else -%}
+                            {%- render 'product-detail-content', product: product, block: block, section: section -%}
+                        {%- endif -%}
+                    
+                    {%- when 'product_package' -%}
+                        <!-- 产品清单模块 -->
+                        {%- if pdmovie_kit_packing != blank -%}
+                            {{ pdmovie_kit_packing }}
+                        {%- else -%}
+                            {%- render 'product-package-content', product: product, block: block, section: section -%}
+                        {%- endif -%}
+
+                    {%- when 'product_package_2' -%}
+                        <!-- 产品清单模块 v2 -->
+                        {%- render 'product-package-content-2', product: product, block: block, section: section -%}
+
+                    {%- when 'cgp_faq' -%}
+                        <!-- CGP FAQ 系统(三层问答,数据来自 FAQ Admin app 的 cgp_product_faq metaobject) -->
+                        {%- render 'cgp-faq-tab', block: block, product: product -%}                {%- endcase -%}
+
+                
+            </div>
+            {% endif %}
+        {%- endfor -%}
+    </div>
+</div>
+
+<script>
+(function () {
+  // 只作用于本 section，实例之间互不干扰；脚本放在标记之后，直接执行即可
+  var root = document.querySelector('.product-tabs-{{ section.id }}');
+  if (!root) return;
+
+  var allTabs = root.querySelectorAll('.product-tabs__tab');
+  var visibleTabs = root.querySelectorAll('.product-tabs__tab:not(.hidden)');
+  var contents = root.querySelectorAll('.product-tabs__content');
+
+  // 没有任何可见 tab 时整块隐藏
+  if (visibleTabs.length === 0) {
+    root.style.display = 'none';
+    return;
+  }
+
+  function activate(tab) {
+    allTabs.forEach(function (t) { t.classList.remove('active'); });
+    contents.forEach(function (c) { c.classList.remove('active'); });
+    tab.classList.add('active');
+    var content = document.getElementById('tab-content-' + tab.dataset.tab);
+    if (content) content.classList.add('active');
+  }
+
+  // 首个可见 tab 为默认激活
+  activate(visibleTabs[0]);
+  visibleTabs.forEach(function (tab) {
+    tab.addEventListener('click', function () { activate(tab); });
+  });
+
+  // 主题编辑器里点选某个 block 时，自动切到对应 tab
+  document.addEventListener('shopify:block:select', function (e) {
+    if (e.target && root.contains(e.target) && e.target.classList.contains('product-tabs__tab')) {
+      activate(e.target);
+    }
+  });
+
+  // 解析产品描述中的 [button type="" text="" url="" isOpen="isOpen"] 短代码
+  root.querySelectorAll('.product-tabs__description').forEach(function (el) {
+    var html = el.innerHTML;
+    if (html.indexOf('[button') === -1) return;
+    html = html.replace(/\[button\s+([^\]]+)\]/g, function (match, attributesString) {
+      var attrs = {};
+      var attrRegex = /([a-zA-Z0-9_-]+)=["']([^"']*)["']/g;
+      var m;
+      while ((m = attrRegex.exec(attributesString)) !== null) attrs[m[1]] = m[2];
+      var text = attrs.text || 'Button';
+      var url = attrs.url || '#';
+      var target = attrs.isOpen === 'isOpen' ? '_blank' : '_self';
+      return '<a href="' + url + '" target="' + target + '" class="custom-shortcode-button">' + text + '</a>';
+    });
+    el.innerHTML = html;
+  });
+
+  // 移动端 tab 栏手指横向滑动
+  var header = root.querySelector('.product-tabs__header');
+  if (header) {
+    var currentX = 0;
+    header.addEventListener('touchstart', function (e) { currentX = e.touches[0].clientX; }, { passive: true });
+    header.addEventListener('touchmove', function (e) {
+      var x = e.touches[0].clientX;
+      header.scrollLeft -= (x - currentX);
+      currentX = x;
+    }, { passive: true });
+  }
+})();
+</script>
+{% schema %}
+{
+  "name": "产品选项卡",
+  "tag": "section",
+  "class": "section",
+  "settings": [
+    {
+      "type": "select",
+      "id": "color_scheme",
+      "options": [
+        {
+          "value": "accent-1",
+          "label": "强调色 1"
+        },
+        {
+          "value": "accent-2",
+          "label": "强调色 2"
+        },
+        {
+          "value": "background-1",
+          "label": "背景 1"
+        },
+        {
+          "value": "background-2",
+          "label": "背景 2"
+        },
+        {
+          "value": "inverse",
+          "label": "反转"
+        }
+      ],
+      "default": "background-1",
+      "label": "配色方案"
+    },
+    {
+      "type": "range",
+      "id": "content_width",
+      "min": 600,
+      "max": 1400,
+      "step": 100,
+      "default": 1000,
+      "label": "内容最大宽度"
+    },
+    {
+      "type": "header",
+      "content": "选项卡样式设置"
+    },
+    {
+      "type": "select",
+      "id": "tab_style",
+      "label": "选项卡样式",
+      "options": [
+        {
+          "value": "underline",
+          "label": "下划线"
+        },
+        {
+          "value": "button",
+          "label": "按钮"
+        },
+        {
+          "value": "pill",
+          "label": "药丸"
+        }
+      ],
+      "default": "underline"
+    },
+    {
+      "type": "range",
+      "id": "tab_font_size",
+      "min": 12,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "label": "选项卡字体大小",
+      "default": 16
+    },
+    {
+      "type": "select",
+      "id": "tab_font_weight",
+      "label": "选项卡字体粗细",
+      "options": [
+        {
+          "value": "400",
+          "label": "正常"
+        },
+        {
+          "value": "500",
+          "label": "中等"
+        },
+        {
+          "value": "600",
+          "label": "半粗"
+        },
+        {
+          "value": "700",
+          "label": "粗体"
+        }
+      ],
+      "default": "600"
+    },
+    {
+      "type": "range",
+      "id": "tab_padding_vertical",
+      "min": 5,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "label": "选项卡垂直内边距",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "tab_padding_horizontal",
+      "min": 10,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "label": "选项卡水平内边距",
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "tab_spacing",
+      "min": 0,
+      "max": 30,
+      "step": 1,
+      "unit": "px",
+      "label": "选项卡间距",
+      "default": 10
+    },
+    {
+      "type": "range",
+      "id": "tab_border_radius",
+      "min": 0,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "label": "选项卡圆角",
+      "default": 4
+    },
+    {
+      "type": "header",
+      "content": "下划线样式设置"
+    },
+    {
+      "type": "color",
+      "id": "underline_color",
+      "label": "下划线颜色",
+      "default": "#000000"
+    },
+    {
+      "type": "range",
+      "id": "underline_height",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "unit": "px",
+      "label": "下划线高度",
+      "default": 2
+    },
+    {
+      "type": "header",
+      "content": "按钮样式设置"
+    },
+    {
+      "type": "color",
+      "id": "button_bg_color",
+      "label": "按钮背景颜色",
+      "default": "#f0f0f0"
+    },
+    {
+      "type": "color",
+      "id": "button_text_color",
+      "label": "按钮文字颜色",
+      "default": "#333333"
+    },
+    {
+      "type": "color",
+      "id": "button_border_color",
+      "label": "按钮边框颜色",
+      "default": "#e0e0e0"
+    },
+    {
+      "type": "color",
+      "id": "button_active_bg_color",
+      "label": "活动按钮背景颜色",
+      "default": "#000000"
+    },
+    {
+      "type": "color",
+      "id": "button_active_text_color",
+      "label": "活动按钮文字颜色",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "button_active_border_color",
+      "label": "活动按钮边框颜色",
+      "default": "#000000"
+    },
+    {
+      "type": "header",
+      "content": "药丸样式设置"
+    },
+    {
+      "type": "color",
+      "id": "pill_bg_color",
+      "label": "药丸背景颜色",
+      "default": "#f0f0f0"
+    },
+    {
+      "type": "color",
+      "id": "pill_text_color",
+      "label": "药丸文字颜色",
+      "default": "#333333"
+    },
+    {
+      "type": "color",
+      "id": "pill_active_bg_color",
+      "label": "活动药丸背景颜色",
+      "default": "#000000"
+    },
+    {
+      "type": "color",
+      "id": "pill_active_text_color",
+      "label": "活动药丸文字颜色",
+      "default": "#ffffff"
+    },
+    {
+      "type": "header",
+      "content": "自定义内容全局设置"
+    },
+    {
+      "type": "range",
+      "id": "block_spacing",
+      "min": 0,
+      "max": 50,
+      "step": 2,
+      "unit": "px",
+      "label": "区块间距",
+      "default": 30
+    },
+    {
+      "type": "color",
+      "id": "block_bg_color",
+      "label": "区块背景颜色",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "heading_underline_color",
+      "label": "标题下划线颜色",
+      "default": "#3498db"
+    },
+    {
+      "type": "header",
+      "content": "区块间距"
+    },
+    {
+      "type": "range",
+      "id": "padding_top",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "上间距",
+      "default": 36
+    },
+    {
+      "type": "range",
+      "id": "padding_bottom",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "label": "下间距",
+      "default": 36
+    }
+  ],
+  "blocks": [
+    {
+      "type": "description",
+      "name": "产品描述",
+      "limit": 1,
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "选项卡标题",
+          "default": "产品描述"
+        }
+      ]
+    },
+    {
+      "type": "specifications_table",
+      "name": "规格参数表格",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "选项卡标题",
+          "default": "规格参数"
+        },
+        {
+          "type": "range",
+          "id": "title_font_size",
+          "label": "标题字号",
+          "min": 0,
+          "max": 36,
+          "step": 1,
+          "unit": "px",
+          "default": 24
+        },
+        {
+          "type": "color",
+          "id": "title_color",
+          "label": "标题颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "text",
+          "id": "title_font_family",
+          "label": "标题字体",
+          "default": "inherit",
+          "info": "输入字体名称，如: 'Helvetica, Arial, sans-serif'"
+        },
+        {
+          "type": "header",
+          "content": "表格布局"
+        },
+        {
+          "type": "select",
+          "id": "table_width",
+          "label": "表格宽度",
+          "options": [
+            { "value": "100%", "label": "100% (全宽)" },
+            { "value": "80%", "label": "80%" },
+            { "value": "70%", "label": "70%" },
+            { "value": "60%", "label": "60%" },
+            { "value": "50%", "label": "50%" },
+            { "value": "auto", "label": "自动" }
+          ],
+          "default": "100%"
+        },
+        {
+          "type": "range",
+          "id": "border_radius",
+          "label": "表格圆角",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 8
+        },
+        {
+          "type": "range",
+          "id": "cell_spacing",
+          "label": "单元格间距",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 0
+        },
+        {
+          "type": "header",
+          "content": "内部边线设置"
+        },
+        {
+          "type": "range",
+          "id": "inner_border_width",
+          "label": "内部边线宽度",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "unit": "px",
+          "default": 1
+        },
+        {
+          "type": "select",
+          "id": "inner_border_style",
+          "label": "内部边线样式",
+          "options": [
+            { "value": "solid", "label": "实线" },
+            { "value": "dashed", "label": "虚线" },
+            { "value": "dotted", "label": "点线" },
+            { "value": "double", "label": "双线" }
+          ],
+          "default": "solid"
+        },
+        {
+          "type": "color",
+          "id": "inner_border_color",
+          "label": "内部边线颜色",
+          "default": "#e9ecef"
+        },
+        {
+          "type": "header",
+          "content": "单元格设置"
+        },
+        {
+          "type": "range",
+          "id": "cell_padding_vertical",
+          "label": "单元格内边距(垂直)",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 12
+        },
+        {
+          "type": "range",
+          "id": "cell_padding_horizontal",
+          "label": "单元格内边距(水平)",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 15
+        },
+        {
+          "type": "color",
+          "id": "cell_text_color",
+          "label": "单元格文字颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "range",
+          "id": "cell_font_size",
+          "label": "单元格字号",
+          "min": 12,
+          "max": 24,
+          "step": 1,
+          "unit": "px",
+          "default": 16
+        },
+        {
+          "type": "text",
+          "id": "cell_font_family",
+          "label": "单元格字体",
+          "default": "inherit",
+          "info": "输入字体名称，如: 'Helvetica, Arial, sans-serif'"
+        },
+        {
+          "type": "header",
+          "content": "表头设置"
+        },
+        {
+          "type": "text",
+          "id": "header_param_label",
+          "label": "表头：参数列文字",
+          "default": "Specification"
+        },
+        {
+          "type": "text",
+          "id": "header_value_label",
+          "label": "表头：值列文字",
+          "default": "Value"
+        },
+        {
+          "type": "color",
+          "id": "header_text_color",
+          "label": "表头文字颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "range",
+          "id": "header_font_size",
+          "label": "表头字号",
+          "min": 12,
+          "max": 24,
+          "step": 1,
+          "unit": "px",
+          "default": 16
+        },
+        {
+          "type": "text",
+          "id": "header_font_family",
+          "label": "表头字体",
+          "default": "inherit",
+          "info": "输入字体名称，如: 'Helvetica, Arial, sans-serif'"
+        },
+        {
+          "type": "range",
+          "id": "header_padding_vertical",
+          "label": "表头内边距(垂直)",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 12
+        },
+        {
+          "type": "range",
+          "id": "header_padding_horizontal",
+          "label": "表头内边距(水平)",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 15
+        },
+        {
+          "type": "checkbox",
+          "id": "desktop_hide_header",
+          "label": "在桌面端隐藏表头",
+          "default": false,
+          "info": "在桌面设备上隐藏表格的表头行"
+        },
+        {
+          "type": "header",
+          "content": "行样式"
+        },
+        {
+          "type": "color",
+          "id": "odd_row_bg_color",
+          "label": "奇数行背景色",
+          "default": "#ffffff"
+        },
+        {
+          "type": "color",
+          "id": "even_row_bg_color",
+          "label": "偶数行背景色",
+          "default": "#f8f9fa"
+        },
+        {
+          "type": "color",
+          "id": "row_hover_color",
+          "label": "行悬停背景色",
+          "default": "#e9ecef"
+        },
+        {
+          "type": "header",
+          "content": "标题行设置",
+          "info": "这些设置应用于表格中的标题行"
+        },
+        {
+          "type": "range",
+          "id": "title_row_font_size",
+          "label": "标题行字号",
+          "min": 12,
+          "max": 24,
+          "step": 1,
+          "unit": "px",
+          "default": 18
+        },
+        {
+          "type": "color",
+          "id": "title_row_text_color",
+          "label": "标题行文字颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "text",
+          "id": "title_row_font_family",
+          "label": "标题行字体",
+          "default": "inherit",
+          "info": "输入字体名称，如: 'Helvetica, Arial, sans-serif'"
+        },
+        {
+          "type": "select",
+          "id": "title_row_font_weight",
+          "label": "标题行字重",
+          "options": [
+            { "value": "normal", "label": "正常" },
+            { "value": "bold", "label": "粗体" },
+            { "value": "bolder", "label": "更粗" },
+            { "value": "lighter", "label": "更细" }
+          ],
+          "default": "bold"
+        },
+        {
+          "type": "range",
+          "id": "title_row_padding_vertical",
+          "label": "标题行内边距(垂直)",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 15
+        },
+        {
+          "type": "range",
+          "id": "title_row_padding_horizontal",
+          "label": "标题行内边距(水平)",
+          "min": 5,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 15
+        },
+        {
+          "type": "select",
+          "id": "title_row_text_align",
+          "label": "标题行文本对齐",
+          "options": [
+            { "value": "left", "label": "左对齐" },
+            { "value": "center", "label": "居中" },
+            { "value": "right", "label": "右对齐" }
+          ],
+          "default": "center"
+        },
+        {
+          "type": "header",
+          "content": "多表格设置",
+          "info": "这些设置应用于多表格显示模式"
+        },
+        {
+          "type": "range",
+          "id": "multi_table_title_size",
+          "label": "表格标题字号",
+          "min": 12,
+          "max": 36,
+          "step": 1,
+          "unit": "px",
+          "default": 20
+        },
+        {
+          "type": "color",
+          "id": "multi_table_title_color",
+          "label": "表格标题颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "text",
+          "id": "multi_table_title_font",
+          "label": "表格标题字体",
+          "default": "inherit",
+          "info": "输入字体名称，如: 'Helvetica, Arial, sans-serif'"
+        },
+        {
+          "type": "select",
+          "id": "multi_table_title_weight",
+          "label": "表格标题字重",
+          "options": [
+            { "value": "normal", "label": "正常" },
+            { "value": "bold", "label": "粗体" },
+            { "value": "bolder", "label": "更粗" },
+            { "value": "lighter", "label": "更细" }
+          ],
+          "default": "bold"
+        },
+        {
+          "type": "range",
+          "id": "multi_table_title_margin",
+          "label": "表格标题外边距",
+          "min": 0,
+          "max": 50,
+          "step": 2,
+          "unit": "px",
+          "default": 20
+        },
+        {
+          "type": "range",
+          "id": "multi_table_title_padding",
+          "label": "表格标题内边距",
+          "min": 0,
+          "max": 30,
+          "step": 2,
+          "unit": "px",
+          "default": 10
+        },
+        {
+          "type": "range",
+          "id": "multi_table_title_border",
+          "label": "表格标题边框宽度",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "unit": "px",
+          "default": 2
+        },
+        {
+          "type": "color",
+          "id": "multi_table_title_border_color",
+          "label": "表格标题边框颜色",
+          "default": "#3498db"
+        },
+        {
+          "type": "range",
+          "id": "table_spacing",
+          "label": "表格间距",
+          "min": 10,
+          "max": 100,
+          "step": 5,
+          "unit": "px",
+          "default": 30
+        },
+        {
+          "type": "header",
+          "content": "移动端设置",
+          "info": "这些设置仅在移动设备上生效"
+        },
+        {
+          "type": "range",
+          "id": "mobile_title_font_size",
+          "label": "移动端标题字号",
+          "min": 0,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "default": 20
+        },
+        {
+          "type": "range",
+          "id": "mobile_header_font_size",
+          "label": "移动端表头字号",
+          "min": 10,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 14
+        },
+        {
+          "type": "range",
+          "id": "mobile_cell_font_size",
+          "label": "移动端单元格字号",
+          "min": 10,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 14
+        },
+        {
+          "type": "range",
+          "id": "mobile_title_row_font_size",
+          "label": "移动端标题行字号",
+          "min": 12,
+          "max": 22,
+          "step": 1,
+          "unit": "px",
+          "default": 16
+        },
+        {
+          "type": "range",
+          "id": "mobile_multi_table_title_size",
+          "label": "移动端表格标题字号",
+          "min": 12,
+          "max": 28,
+          "step": 1,
+          "unit": "px",
+          "default": 18
+        },
+        {
+          "type": "range",
+          "id": "mobile_header_padding_vertical",
+          "label": "移动端表头内边距(垂直)",
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 8
+        },
+        {
+          "type": "range",
+          "id": "mobile_header_padding_horizontal",
+          "label": "移动端表头内边距(水平)",
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 10
+        },
+        {
+          "type": "range",
+          "id": "mobile_cell_padding_vertical",
+          "label": "移动端单元格内边距(垂直)",
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 8
+        },
+        {
+          "type": "range",
+          "id": "mobile_cell_padding_horizontal",
+          "label": "移动端单元格内边距(水平)",
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 10
+        },
+        {
+          "type": "range",
+          "id": "mobile_title_row_padding_vertical",
+          "label": "移动端标题行内边距(垂直)",
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 12
+        },
+        {
+          "type": "range",
+          "id": "mobile_title_row_padding_horizontal",
+          "label": "移动端标题行内边距(水平)",
+          "min": 3,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "default": 12
+        },
+        {
+          "type": "range",
+          "id": "mobile_table_spacing",
+          "label": "移动端表格间距",
+          "min": 0,
+          "max": 50,
+          "step": 2,
+          "unit": "px",
+          "default": 20
+        },
+        {
+          "type": "select",
+          "id": "mobile_table_width",
+          "label": "移动端表格宽度",
+          "options": [
+            { "value": "100%", "label": "100% (全宽)" },
+            { "value": "95%", "label": "95%" },
+            { "value": "90%", "label": "90%" },
+            { "value": "85%", "label": "85%" },
+            { "value": "80%", "label": "80%" }
+          ],
+          "default": "100%"
+        },
+        {
+          "type": "checkbox",
+          "id": "mobile_hide_header",
+          "label": "在移动端隐藏表头",
+          "default": true
+        },
+        {
+          "type": "checkbox",
+          "id": "mobile_single_column",
+          "label": "在移动端显示为单列",
+          "default": false,
+          "info": "将表格转换为更适合移动设备的单列布局"
+        },
+        {
+          "type": "color",
+          "id": "mobile_label_color",
+          "label": "移动端标签颜色",
+          "default": "#555555",
+          "info": "在单列布局中参数名称的颜色"
+        }
+      ]
+    },
+    {
+      "type": "custom_content",
+      "name": "自定义内容",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "选项卡标题",
+          "default": "更多信息"
+        },
+        {
+          "type": "header",
+          "content": "内容区块 1"
+        },
+        {
+          "type": "text",
+          "id": "heading_1",
+          "label": "区块标题",
+          "default": "特色功能"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_1",
+          "label": "图片 1"
+        },
+        {
+          "type": "richtext",
+          "id": "text_1",
+          "label": "文本 1",
+          "default": "<p>在这里添加您的自定义内容...</p>"
+        },
+        {
+          "type": "select",
+          "id": "layout_1",
+          "label": "布局",
+          "options": [
+            {
+              "value": "normal",
+              "label": "图片左，文本右"
+            },
+            {
+              "value": "reverse",
+              "label": "文本左，图片右"
+            },
+            {
+              "value": "stacked",
+              "label": "上下排列"
+            }
+          ],
+          "default": "normal"
+        },
+        {
+          "type": "range",
+          "id": "image_width_1",
+          "min": 20,
+          "max": 60,
+          "step": 5,
+          "unit": "%",
+          "label": "图片宽度 (桌面)",
+          "default": 40
+        },
+        {
+          "type": "range",
+          "id": "image_width_mobile_1",
+          "min": 30,
+          "max": 100,
+          "step": 5,
+          "unit": "%",
+          "label": "图片宽度 (移动)",
+          "default": 100
+        },
+        {
+          "type": "range",
+          "id": "image_border_radius_1",
+          "min": 0,
+          "max": 30,
+          "step": 2,
+          "unit": "px",
+          "label": "图片圆角",
+          "default": 8
+        },
+        {
+          "type": "header",
+          "content": "文本样式 1"
+        },
+        {
+          "type": "range",
+          "id": "heading_size_1",
+          "min": 12,
+          "max": 36,
+          "step": 1,
+          "unit": "px",
+          "label": "标题字号",
+          "default": 22
+        },
+        {
+          "type": "range",
+          "id": "heading_size_mobile_1",
+          "min": 12,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "label": "标题字号 (移动)",
+          "default": 18
+        },
+        {
+          "type": "color",
+          "id": "heading_color_1",
+          "label": "标题颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "range",
+          "id": "text_size_1",
+          "min": 12,
+          "max": 24,
+          "step": 1,
+          "unit": "px",
+          "label": "正文字号",
+          "default": 16
+        },
+        {
+          "type": "range",
+          "id": "text_size_mobile_1",
+          "min": 12,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "label": "正文字号 (移动)",
+          "default": 14
+        },
+        {
+          "type": "color",
+          "id": "text_color_1",
+          "label": "文字颜色",
+          "default": "#555555"
+        },
+        {
+          "type": "range",
+          "id": "line_height_1",
+          "min": 1,
+          "max": 2.5,
+          "step": 0.1,
+          "label": "行高",
+          "default": 1.6
+        },
+        {
+          "type": "select",
+          "id": "text_align_1",
+          "label": "文本对齐",
+          "options": [
+            { "value": "left", "label": "左对齐" },
+            { "value": "center", "label": "居中" },
+            { "value": "right", "label": "右对齐" }
+          ],
+          "default": "left"
+        },
+        {
+          "type": "header",
+          "content": "内容区块 2"
+        },
+        {
+          "type": "text",
+          "id": "heading_2",
+          "label": "区块标题",
+          "default": "产品细节"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_2",
+          "label": "图片 2"
+        },
+        {
+          "type": "richtext",
+          "id": "text_2",
+          "label": "文本 2"
+        },
+        {
+          "type": "select",
+          "id": "layout_2",
+          "label": "布局",
+          "options": [
+            { "value": "normal", "label": "图片左，文本右" },
+            { "value": "reverse", "label": "文本左，图片右" },
+            { "value": "stacked", "label": "上下排列" }
+          ],
+          "default": "normal"
+        },
+        {
+          "type": "range",
+          "id": "image_width_2",
+          "min": 20,
+          "max": 60,
+          "step": 5,
+          "unit": "%",
+          "label": "图片宽度 (桌面)",
+          "default": 40
+        },
+        {
+          "type": "range",
+          "id": "image_width_mobile_2",
+          "min": 30,
+          "max": 100,
+          "step": 5,
+          "unit": "%",
+          "label": "图片宽度 (移动)",
+          "default": 100
+        },
+        {
+          "type": "range",
+          "id": "image_border_radius_2",
+          "min": 0,
+          "max": 30,
+          "step": 2,
+          "unit": "px",
+          "label": "图片圆角",
+          "default": 8
+        },
+        {
+          "type": "header",
+          "content": "文本样式 2"
+        },
+        {
+          "type": "range",
+          "id": "heading_size_2",
+          "min": 12,
+          "max": 36,
+          "step": 1,
+          "unit": "px",
+          "label": "标题字号",
+          "default": 22
+        },
+        {
+          "type": "range",
+          "id": "heading_size_mobile_2",
+          "min": 12,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "label": "标题字号 (移动)",
+          "default": 18
+        },
+        {
+          "type": "color",
+          "id": "heading_color_2",
+          "label": "标题颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "range",
+          "id": "text_size_2",
+          "min": 12,
+          "max": 24,
+          "step": 1,
+          "unit": "px",
+          "label": "正文字号",
+          "default": 16
+        },
+        {
+          "type": "range",
+          "id": "text_size_mobile_2",
+          "min": 12,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "label": "正文字号 (移动)",
+          "default": 14
+        },
+        {
+          "type": "color",
+          "id": "text_color_2",
+          "label": "文字颜色",
+          "default": "#555555"
+        },
+        {
+          "type": "range",
+          "id": "line_height_2",
+          "min": 1,
+          "max": 2.5,
+          "step": 0.1,
+          "label": "行高",
+          "default": 1.6
+        },
+        {
+          "type": "select",
+          "id": "text_align_2",
+          "label": "文本对齐",
+          "options": [
+            { "value": "left", "label": "左对齐" },
+            { "value": "center", "label": "居中" },
+            { "value": "right", "label": "右对齐" }
+          ],
+          "default": "left"
+        },
+        {
+          "type": "header",
+          "content": "内容区块 3"
+        },
+        {
+          "type": "text",
+          "id": "heading_3",
+          "label": "区块标题",
+          "default": "使用指南"
+        },
+        {
+          "type": "image_picker",
+          "id": "image_3",
+          "label": "图片 3"
+        },
+        {
+          "type": "richtext",
+          "id": "text_3",
+          "label": "文本 3"
+        },
+        {
+          "type": "select",
+          "id": "layout_3",
+          "label": "布局",
+          "options": [
+            { "value": "normal", "label": "图片左，文本右" },
+            { "value": "reverse", "label": "文本左，图片右" },
+            { "value": "stacked", "label": "上下排列" }
+          ],
+          "default": "normal"
+        },
+        {
+          "type": "range",
+          "id": "image_width_3",
+          "min": 20,
+          "max": 60,
+          "step": 5,
+          "unit": "%",
+          "label": "图片宽度 (桌面)",
+          "default": 40
+        },
+        {
+          "type": "range",
+          "id": "image_width_mobile_3",
+          "min": 30,
+          "max": 100,
+          "step": 5,
+          "unit": "%",
+          "label": "图片宽度 (移动)",
+          "default": 100
+        },
+        {
+          "type": "range",
+          "id": "image_border_radius_3",
+          "min": 0,
+          "max": 30,
+          "step": 2,
+          "unit": "px",
+          "label": "图片圆角",
+          "default": 8
+        },
+        {
+          "type": "header",
+          "content": "文本样式 3"
+        },
+        {
+          "type": "range",
+          "id": "heading_size_3",
+          "min": 12,
+          "max": 36,
+          "step": 1,
+          "unit": "px",
+          "label": "标题字号",
+          "default": 22
+        },
+        {
+          "type": "range",
+          "id": "heading_size_mobile_3",
+          "min": 12,
+          "max": 30,
+          "step": 1,
+          "unit": "px",
+          "label": "标题字号 (移动)",
+          "default": 18
+        },
+        {
+          "type": "color",
+          "id": "heading_color_3",
+          "label": "标题颜色",
+          "default": "#333333"
+        },
+        {
+          "type": "range",
+          "id": "text_size_3",
+          "min": 12,
+          "max": 24,
+          "step": 1,
+          "unit": "px",
+          "label": "正文字号",
+          "default": 16
+        },
+        {
+          "type": "range",
+          "id": "text_size_mobile_3",
+          "min": 12,
+          "max": 20,
+          "step": 1,
+          "unit": "px",
+          "label": "正文字号 (移动)",
+          "default": 14
+        },
+        {
+          "type": "color",
+          "id": "text_color_3",
+          "label": "文字颜色",
+          "default": "#555555"
+        },
+        {
+          "type": "range",
+          "id": "line_height_3",
+          "min": 1,
+          "max": 2.5,
+          "step": 0.1,
+          "label": "行高",
+          "default": 1.6
+        },
+        {
+          "type": "select",
+          "id": "text_align_3",
+          "label": "文本对齐",
+          "options": [
+            { "value": "left", "label": "左对齐" },
+            { "value": "center", "label": "居中" },
+            { "value": "right", "label": "右对齐" }
+          ],
+          "default": "left"
+        }
+      ]
+    },
+    {
+      "type": "product_detail",
+      "name": "产品详情模块",
+      "limit": 1,
+
+      
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "选项卡标题",
+          "default": "产品详情"
+        },
+        {
+          "type": "header",
+          "content": "布局设置"
+        },
+        {
+          "type": "select",
+          "id": "content_width",
+          "label": "内容宽度",
+          "options": [
+            {
+              "value": "narrow",
+              "label": "窄版 (800px)"
+            },
+            {
+              "value": "normal",
+              "label": "标准 (1200px)"
+            },
+            {
+              "value": "wide",
+              "label": "宽版 (1400px)"
+            }
+          ],
+          "default": "normal"
+        },
+        {
+          "type": "range",
+          "id": "padding_top",
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "px",
+          "label": "内容上边距",
+          "default": 40
+        },
+        {
+          "type": "range",
+          "id": "padding_bottom",
+          "min": 0,
+          "max": 100,
+          "step": 5,
+          "unit": "px",
+          "label": "内容下边距",
+          "default": 40
+        },
+        {
+          "type": "header",
+          "content": "高级设置"
+        },
+        {
+          "type": "checkbox",
+          "id": "show_debug_info",
+          "label": "显示调试信息",
+          "default": false,
+          "info": "开发时用于调试模块数据"
+        }
+      ]
+      
+    },
+
+
+{
+  "type": "product_package",
+  "name": "产品清单",
+  "limit": 1,
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "选项卡标题",
+      "default": "产品清单"
+    },
+    {
+      "type": "header",
+      "content": "桌面端布局设置"
+    },
+    {
+      "type": "range",
+      "id": "content_width",
+      "min": 800,
+      "max": 1400,
+      "step": 100,
+      "unit": "px",
+      "label": "内容最大宽度",
+      "default": 1200
+    },
+    {
+      "type": "range",
+      "id": "item_spacing",
+      "min": 16,
+      "max": 48,
+      "step": 4,
+      "unit": "px",
+      "label": "条目间距（桌面端）",
+      "default": 24
+    },
+    {
+      "type": "range",
+      "id": "item_padding",
+      "min": 16,
+      "max": 40,
+      "step": 4,
+      "unit": "px",
+      "label": "条目内边距（桌面端）",
+      "default": 24
+    },
+    {
+      "type": "range",
+      "id": "item_radius",
+      "min": 0,
+      "max": 16,
+      "step": 2,
+      "unit": "px",
+      "label": "条目圆角",
+      "default": 12
+    },
+    {
+      "type": "color",
+      "id": "item_bg_color",
+      "label": "条目背景色",
+      "default": "#f8f9fa"
+    },
+    {
+      "type": "color",
+      "id": "hover_bg_color",
+      "label": "悬停背景色",
+      "default": "#f0f0f0"
+    },
+    {
+      "type": "range",
+      "id": "content_gap",
+      "min": 12,
+      "max": 32,
+      "step": 4,
+      "unit": "px",
+      "label": "图片与内容间距（桌面端）",
+      "default": 16
+    },
+    {
+      "type": "header",
+      "content": "图片设置"
+    },
+    {
+      "type": "range",
+      "id": "image_width",
+      "min": 80,
+      "max": 600,
+      "step": 20,
+      "unit": "px",
+      "label": "图片宽度（桌面端）",
+      "default": 500
+    },
+    {
+      "type": "select",
+      "id": "image_position",
+      "label": "图片位置（桌面端）",
+      "options": [
+        { "value": "right", "label": "图片在右、文字在左" },
+        { "value": "left", "label": "图片在左、文字在右" }
+      ],
+      "default": "right"
+    },
+    {
+      "type": "select",
+      "id": "image_aspect",
+      "label": "图片比例",
+      "options": [
+        { "value": "square", "label": "1:1 正方形（按填充方式裁切）" },
+        { "value": "natural", "label": "原比例（完整显示，高度自适应）" }
+      ],
+      "default": "natural",
+      "info": "整套合成图这类宽图用「原比例」；小方图可改 1:1"
+    },
+    {
+      "type": "range",
+      "id": "image_radius",
+      "min": 0,
+      "max": 16,
+      "step": 2,
+      "unit": "px",
+      "label": "图片圆角",
+      "default": 8
+    },
+    {
+      "type": "color",
+      "id": "image_bg",
+      "label": "图片背景色",
+      "default": "#ffffff"
+    },
+    {
+      "type": "select",
+      "id": "image_fit",
+      "label": "图片填充方式",
+      "options": [
+        {
+          "value": "cover",
+          "label": "覆盖填充"
+        },
+        {
+          "value": "contain",
+          "label": "包含显示"
+        }
+      ],
+      "default": "cover"
+    },
+    {
+      "type": "header",
+      "content": "文字样式"
+    },
+    {
+      "type": "range",
+      "id": "title_size",
+      "min": 16,
+      "max": 24,
+      "step": 1,
+      "unit": "px",
+      "label": "标题字号（桌面端）",
+      "default": 20
+    },
+    {
+      "type": "select",
+      "id": "title_weight",
+      "label": "标题字重",
+      "options": [
+        {
+          "value": "400",
+          "label": "正常"
+        },
+        {
+          "value": "500",
+          "label": "中等"
+        },
+        {
+          "value": "600",
+          "label": "半粗"
+        },
+        {
+          "value": "700",
+          "label": "粗体"
+        }
+      ],
+      "default": "600"
+    },
+    {
+      "type": "color",
+      "id": "title_color",
+      "label": "标题颜色",
+      "default": "#333333"
+    },
+    {
+      "type": "range",
+      "id": "title_spacing",
+      "min": 8,
+      "max": 24,
+      "step": 2,
+      "unit": "px",
+      "label": "标题间距",
+      "default": 12
+    },
+    {
+      "type": "range",
+      "id": "text_size",
+      "min": 14,
+      "max": 18,
+      "step": 1,
+      "unit": "px",
+      "label": "正文字号（桌面端）",
+      "default": 16
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "正文颜色",
+      "default": "#666666"
+    },
+    {
+      "type": "range",
+      "id": "text_line_height",
+      "min": 1.4,
+      "max": 2.0,
+      "step": 0.1,
+      "label": "正文行高",
+      "default": 1.6
+    },
+    {
+      "type": "header",
+      "content": "移动端设置"
+    },
+    {
+      "type": "range",
+      "id": "mobile_item_spacing",
+      "min": 12,
+      "max": 32,
+      "step": 4,
+      "unit": "px",
+      "label": "移动端条目间距",
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "mobile_item_padding",
+      "min": 12,
+      "max": 32,
+      "step": 4,
+      "unit": "px",
+      "label": "移动端条目内边距",
+      "default": 20
+    },
+    {
+      "type": "range",
+      "id": "mobile_content_gap",
+      "min": 12,
+      "max": 32,
+      "step": 4,
+      "unit": "px",
+      "label": "移动端图片与内容间距",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "mobile_image_width",
+      "min": 80,
+      "max": 200,
+      "step": 20,
+      "unit": "px",
+      "label": "移动端图片宽度",
+      "default": 100
+    },
+    {
+      "type": "select",
+      "id": "mobile_image_layout",
+      "label": "移动端图片布局",
+      "options": [
+        { "value": "side", "label": "图片在左、文字在右" },
+        { "value": "stack", "label": "图片在上撑满宽度、文字在下" }
+      ],
+      "default": "stack",
+      "info": "桌面端默认 500px 宽图，手机端默认上下排；小方图可改左右"
+    },
+    {
+      "type": "range",
+      "id": "mobile_image_height",
+      "min": 80,
+      "max": 240,
+      "step": 20,
+      "unit": "px",
+      "label": "移动端图片高度",
+      "default": 100
+    },
+    {
+      "type": "range",
+      "id": "mobile_title_size",
+      "min": 14,
+      "max": 22,
+      "step": 1,
+      "unit": "px",
+      "label": "移动端标题字号",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "mobile_text_size",
+      "min": 13,
+      "max": 17,
+      "step": 1,
+      "unit": "px",
+      "label": "移动端正文字号",
+      "default": 14
+    },
+    {
+      "type": "header",
+      "content": "调试设置"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_debug_info",
+      "label": "显示调试信息",
+      "default": false,
+      "info": "开启后可以看到Metaobject数据结构和错误信息"
+    }
+  ]
+},
+
+
+{
+  "type": "product_package_2",
+  "name": "产品清单v2",
+  "limit": 1,
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "选项卡标题",
+      "default": "产品清单v2"
+    }
+  ]
+},
+
+{
+  "type": "cgp_faq",
+  "name": "FAQs (CGP 系统)",
+  "limit": 1,
+  "settings": [
+    { "type": "paragraph", "content": "三层问答(产品/品类/店铺),数据在 FAQ Admin app 里管理。用了这个块就删掉页面上的独立 CGP Product FAQ section,避免内容和结构化数据重复。" },
+    { "type": "text", "id": "title", "label": "选项卡标题", "default": "FAQs" },
+    { "type": "header", "content": "搜索" },
+    { "type": "checkbox", "id": "show_search", "label": "显示搜索框", "default": true },
+    { "type": "text", "id": "search_placeholder", "label": "搜索占位文字", "default": "Search questions and answers…" },
+    { "type": "text", "id": "no_results_text", "label": "无结果提示", "default": "No matching questions found." },
+    { "type": "header", "content": "分组标题" },
+    { "type": "paragraph", "content": "只有一组问答时自动隐藏所有分组标题;两组及以上同屏时自动显示,方便顾客区分产品问题和店铺政策。留空 = 该标题永不显示。" },
+    { "type": "text", "id": "product_tier_label", "label": "产品级分组标题(仅多组同屏时显示)", "default": "About This Product" },
+    { "type": "text", "id": "category_tier_label", "label": "品类级分组标题([type] 会替换成产品 Type)", "default": "[type] — Common Questions" },
+    { "type": "header", "content": "店铺级 FAQ(精选)" },
+    { "type": "checkbox", "id": "show_store_tier", "label": "显示店铺级精选", "default": true },
+    { "type": "text", "id": "store_tier_label", "label": "店铺级分组标题", "default": "Shipping, Returns & Store Policies" },
+    { "type": "range", "id": "store_items_limit", "min": 0, "max": 6, "step": 1, "label": "最多显示几条店铺级", "default": 3 },
+    { "type": "url", "id": "store_faq_url", "label": "完整店铺 FAQ 页链接(如 /pages/faq)" },
+    { "type": "text", "id": "store_faq_link_text", "label": "链接文字", "default": "See all shipping & returns FAQs" },
+    { "type": "header", "content": "顾客提问" },
+    { "type": "checkbox", "id": "show_ask", "label": "显示 Ask a Question", "default": true },
+    { "type": "text", "id": "ask_proxy_path", "label": "App Proxy 路径", "default": "/apps/faq/ask" },
+    { "type": "text", "id": "ask_button_text", "label": "按钮文字", "default": "Ask a Question" },
+    { "type": "text", "id": "ask_intro", "label": "表单说明文字", "default": "Can't find your answer? Ask us and we'll reply by email." },
+    { "type": "text", "id": "ask_success_text", "label": "提交成功提示", "default": "Thanks! We've received your question and will get back to you." },
+    { "type": "header", "content": "SEO / GEO" },
+    { "type": "checkbox", "id": "emit_schema", "label": "输出 FAQPage 结构化数据", "default": true },
+    { "type": "header", "content": "颜色与字号" },
+    { "type": "color", "id": "question_color", "label": "问题颜色", "default": "#333333" },
+    { "type": "color", "id": "answer_color", "label": "答案颜色", "default": "#666666" },
+    { "type": "range", "id": "question_size", "min": 0, "max": 22, "step": 1, "unit": "px", "label": "问题字号(0 = 跟随主题)", "default": 0 },
+    { "type": "range", "id": "answer_size", "min": 0, "max": 20, "step": 1, "unit": "px", "label": "答案字号(0 = 跟随主题)", "default": 0 }
+  ]
+}
+  ],
+
+  "presets": [
+    {
+      "name": "产品选项卡",
+      "blocks": [
+        {
+          "type": "description"
+        },
+        {
+          "type": "specifications_table"
+        },
+        {
+          "type": "custom_content"
+        },
+
+        {
+          "type": "product_detail"
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}
