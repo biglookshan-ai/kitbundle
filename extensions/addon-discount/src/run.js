@@ -99,7 +99,8 @@ function giftRuleOf(e) {
 
 /** Numeric tail of a gid, for tolerant variant id comparison. */
 function gidTail(id) {
-  return String(id ?? "").split("/").pop();
+  const value = String(id ?? "");
+  return value.slice(value.lastIndexOf("/") + 1);
 }
 
 /**
@@ -132,6 +133,7 @@ function campaignDateOk(e, today) {
 function groupAllowsVariant(group, variantId) {
   const ids = group?.mainVariantIds;
   if (!Array.isArray(ids) || ids.length === 0) return true;
+  if (ids.includes(variantId)) return true;
   const tail = gidTail(variantId);
   return ids.some((g) => gidTail(g) === tail);
 }
@@ -147,6 +149,7 @@ function accVariantOk(group, pid, variantId) {
   const a = accessories.find((x) => x?.productId === pid);
   const ids = a?.variantIds;
   if (!Array.isArray(ids) || ids.length === 0) return true;
+  if (ids.includes(variantId)) return true;
   const tail = gidTail(variantId);
   return ids.some((g) => gidTail(g) === tail);
 }
@@ -161,8 +164,7 @@ function findBundleById(config, bid) {
   if (!bid) return null;
   const groups = Array.isArray(config?.groups) ? config.groups : [];
   for (const group of groups) {
-    if (offGroup(group)) continue;
-    if (group?.type === "bundle" && group?.id === bid) return group;
+    if (group?.id === bid && group?.type === "bundle" && !offGroup(group)) return group;
   }
   return null;
 }
@@ -248,25 +250,27 @@ function roundedBundleValue(group, pct, line, qty) {
 }
 
 function wholeLines(result, input) {
+  // Unit prices are only needed when converting a partial percentage.
+  if (!result.discounts?.length) return result;
   const byId = new Map();
-  for (const l of input?.cart?.lines ?? []) {
-    byId.set(l.id, { qty: Number(l?.quantity) || 0, unit: Number(/** @type {any} */ (l)?.cost?.amountPerQuantity?.amount) || 0 });
-  }
+  for (const l of input?.cart?.lines ?? []) byId.set(l.id, l);
   const out = [];
   for (const d of result.discounts || []) {
     const pct = Number(/** @type {any} */ (d)?.value?.percentage?.value);
     const targets = /** @type {any[]} */ (d.targets || []);
     const partial = targets.some((t) => {
       const l = t?.cartLine && byId.get(t.cartLine.id);
-      return l && t.cartLine.quantity != null && t.cartLine.quantity < l.qty;
+      return l && t.cartLine.quantity != null && t.cartLine.quantity < l.quantity;
     });
     if (!partial || !(pct > 0)) { out.push(d); continue; }
     for (const t of targets) {
       const l = t?.cartLine && byId.get(t.cartLine.id);
-      const n = t?.cartLine?.quantity != null ? Math.min(t.cartLine.quantity, l ? l.qty : 0) : (l ? l.qty : 0);
-      if (!l || n <= 0) continue;
-      if (n >= l.qty) { out.push({ ...d, targets: [t] }); continue; }
-      const amount = Math.round(l.unit * n * pct) / 100;
+      if (!l) continue;
+      const n = t.cartLine.quantity != null ? Math.min(t.cartLine.quantity, l.quantity) : l.quantity;
+      if (n <= 0) continue;
+      if (n >= l.quantity) { out.push({ ...d, targets: [t] }); continue; }
+      const unit = Number(/** @type {any} */ (l)?.cost?.amountPerQuantity?.amount) || 0;
+      const amount = Math.round(unit * n * pct) / 100;
       if (!(amount > 0)) continue;
       out.push({ message: d.message, targets: [{ cartLine: { id: t.cartLine.id } }], value: { fixedAmount: { amount: amount.toFixed(2), appliesToEachItem: false } } });
     }
@@ -288,17 +292,18 @@ export function compute(input) {
   // Store-local date ("YYYY-MM-DD") for gift-campaign date windows.
   const today = /** @type {any} */ (input)?.shop?.localTime?.date || "";
 
+  // The query returns JSON directly. Older captures and text metafields
+  // can still contain a serialized value. Callers handle malformed text.
+  function parseField(raw) {
+    return typeof raw === "string" ? JSON.parse(raw) : raw;
+  }
+
   // 1. Index the cart.
-  /** @type {Map<string, number>} */
   const presentQty = new Map();
-  /** @type {Map<string, Set<string>>} */
-  const presentByGrp = new Map(); // kit instance tag -> product ids present under it
-  /** @type {Map<string, Map<string, number>>} */
-  const qtyByGrp = new Map(); // kit instance tag -> (product id -> quantity)
+  const triggers = [];
+  const campaignLines = [];
   /** @type {Map<string, any>} */
   const mainConfigByGrp = new Map(); // tag -> backing main's config
-  /** @type {Map<string, number>} */
-  const mainQtyByGrp = new Map(); // tag -> backing main quantity
   /** @type {Array<{config: any, mainQty: number, variantId: string|undefined}>} */
   const mainLines = [];
   /** @type {Map<string, Array<{pid: string, vid: string, qty: number, main: boolean}>>} */
@@ -315,21 +320,6 @@ export function compute(input) {
 
     const grp = /** @type {any} */ (line)?.cgpGrp?.value;
     if (grp) {
-      let set = presentByGrp.get(grp);
-      if (!set) {
-        set = new Set();
-        presentByGrp.set(grp, set);
-      }
-      set.add(pid);
-      // Track quantity per (grp, product) so a bundle can be capped to the number
-      // of COMPLETE kits present (a bundle is 1:1 — bumping only the main's
-      // quantity must not discount the extra mains).
-      let qmap = qtyByGrp.get(grp);
-      if (!qmap) {
-        qmap = new Map();
-        qtyByGrp.set(grp, qmap);
-      }
-      qmap.set(pid, (qmap.get(pid) ?? 0) + qty);
       const list = linesByGrp.get(grp) ?? [];
       list.push({ pid, vid: String(variantId ?? ""), qty, main: !(/** @type {any} */ (line)?.cgpFor?.value) });
       linesByGrp.set(grp, list);
@@ -340,31 +330,56 @@ export function compute(input) {
     // accessory product is ALSO a configured main elsewhere: tagged `_addon_for`
     // here, its own config must not overwrite its bundle main's config for the
     // shared `_cgp_grp`, nor make its own add-ons eligible.
-    const isAccessory = !!(/** @type {any} */ (line)?.cgpFor?.value);
-    const isFreeGift = !!(/** @type {any} */ (line)?.cgpFree?.value);
-    const isGift = !!(/** @type {any} */ (line)?.cgpGift?.value);
-    const raw = product?.addonConfig?.value;
-    if (raw && !isAccessory && !isFreeGift && !isGift) {
+    if (line.cgpGift?.value) {
+      campaignLines.push(line);
+      continue;
+    }
+    if (line.cgpFor?.value || line.cgpFree?.value) continue;
+    if (product.giftTrigger?.value) triggers.push(line);
+    const raw = product.addonConfig?.value;
+    if (raw) {
       let config;
       try {
-        config = JSON.parse(raw);
+        config = parseField(raw);
       } catch {
         continue;
       }
       mainLines.push({ config, mainQty: qty, variantId });
       if (grp) {
         mainConfigByGrp.set(grp, config);
-        mainQtyByGrp.set(grp, (mainQtyByGrp.get(grp) ?? 0) + qty);
       }
     }
   }
 
+  // A main, its accessories and gifts all check the same complete kit.
+  // Cache by cart instance AND configuration object. Sibling offers can
+  // share a product but allow different variants, and quantities are local.
+  const views = new Map();
+  // Cache lookups per configuration, including misses. Never use a
+  // cart-supplied id to look up a group in a different main's config.
+  const bundleLookups = new Map();
+  function bundleFor(config, bid) {
+    if (!config || !bid) return null;
+    let index = bundleLookups.get(config);
+    if (!index) {
+      index = new Map();
+      bundleLookups.set(config, index);
+    }
+    if (!index.has(bid)) index.set(bid, findBundleById(config, bid));
+    return index.get(bid);
+  }
   // A kit counts only the variants its bundle is for: the main's `mainVariantIds`
   // and each accessory's offered `variantIds`. Off-list lines don't complete the
   // kit and get no bundle price (a hand-made cart can't swap in pricier variants).
   /** @param {string} grp @param {any} group */
   const kitView = (grp, group) => {
-    const present = new Set();
+    let groups = views.get(grp);
+    if (!groups) {
+      groups = new Map();
+      views.set(grp, groups);
+    }
+    const cached = groups.get(group);
+    if (cached) return cached;
     /** @type {Map<string, number>} */
     const qmap = new Map();
     let mainQty = 0;
@@ -374,10 +389,15 @@ export function compute(input) {
         continue;
       }
       if (!groupHasProduct(group, l.pid) || !accVariantOk(group, l.pid, l.vid)) continue;
-      present.add(l.pid);
       qmap.set(l.pid, (qmap.get(l.pid) ?? 0) + l.qty);
     }
-    return { present, qmap, mainQty };
+    const view = {
+      mainQty,
+      complete: allPresentUnder(group, qmap),
+      count: kitCount(group, mainQty, qmap),
+    };
+    groups.set(group, view);
+    return view;
   };
 
   // ---- GIFT-CAMPAIGN node: a gift, time-gated by the node, given when one of
@@ -407,7 +427,7 @@ export function compute(input) {
       if (!trig) continue;
       let entries;
       try {
-        entries = JSON.parse(trig);
+        entries = parseField(trig);
       } catch {
         continue;
       }
@@ -482,7 +502,7 @@ export function compute(input) {
       const group = findBundleByOffer(config, limitedOfferId);
       if (!group || !group.limited || !group.limited.enabled) continue;
       const kv = kitView(grp, group);
-      if (!kv.mainQty || !allPresentUnder(group, kv.present)) continue;
+      if (!kv.mainQty || !kv.complete) continue;
       // A bundle is one deep discount on the WHOLE kit: the main (no `_addon_for`)
       // always qualifies; an accessory must belong to this group. (Tag-based so a
       // product that is itself a configured main can still be discounted here.)
@@ -497,7 +517,7 @@ export function compute(input) {
       // GREATER of two combining product discounts on the same line, so we emit
       // the FULL deep %: max(main's normal %, deep %) = deep inside the window;
       // after expiry this node is time-gated off and only the main % remains.
-      const cap = kitCount(group, kv.mainQty, kv.qmap);
+      const cap = kv.count;
       const qty = Math.min(lineQty, cap);
       if (qty <= 0) continue;
       limited.push({
@@ -620,22 +640,20 @@ export function compute(input) {
   const dealIdsByCamp = new Map();
   /** @type {Map<string, Map<string, Set<string>>>} */
   const dealVariantsByCamp = new Map();
-  for (const line of lines) {
-    if (/** @type {any} */ (line)?.cgpGift?.value) continue; // a gift isn't a trigger
-    if (/** @type {any} */ (line)?.cgpFor?.value) continue; // component, not a unit
-    if (/** @type {any} */ (line)?.cgpFree?.value) continue; // a free item isn't a purchase
+  for (const line of triggers) {
     const raw = /** @type {any} */ (line?.merchandise)?.product?.giftTrigger
       ?.value;
     if (!raw) continue;
     let entries;
     try {
-      entries = JSON.parse(raw);
+      entries = parseField(raw);
     } catch {
       continue;
     }
     if (!Array.isArray(entries)) continue;
     const q = Number(line?.quantity) || 0;
     const triggerVid = /** @type {any} */ (line?.merchandise)?.id;
+    const triggerTail = gidTail(triggerVid);
     const valid = entries.filter(
       (e) =>
         e &&
@@ -648,7 +666,7 @@ export function compute(input) {
         !(
           Array.isArray(e.triggerVariants) &&
           e.triggerVariants.length &&
-          !e.triggerVariants.map(String).includes(gidTail(triggerVid))
+          !e.triggerVariants.map(String).includes(triggerTail)
         ),
     );
     // Several campaigns on this product: priority / exclusive decide which
@@ -703,7 +721,7 @@ export function compute(input) {
     // campaign -> gift product tail -> { cost, lines[] }
     /** @type {Map<string, Map<string, {cost: number, lines: Array<{id: string, qty: number}>}>>} */
     const byCamp = new Map();
-    for (const line of lines) {
+    for (const line of campaignLines) {
       const cid = /** @type {any} */ (line)?.cgpGift?.value;
       if (!cid || !giftQual.get(cid)) continue;
       const pid = /** @type {any} */ (line?.merchandise)?.product?.id;
@@ -778,14 +796,14 @@ export function compute(input) {
         let candidateQty = Number(line?.quantity) || 0;
         const grp = /** @type {any} */ (line)?.cgpGrp?.value;
         if (grp) {
-          const group = findBundleById(mainConfigByGrp.get(grp), /** @type {any} */ (line)?.cgpBid?.value);
+          const group = bundleFor(mainConfigByGrp.get(grp), /** @type {any} */ (line)?.cgpBid?.value);
           // Explicit opt-in for full-price curated sets. Existing discounted
           // bundles and all accessory/free lines retain their previous rules.
           if (!group?.allowMainComboDeal || group.limited?.enabled || (!group.roundBundlePerUnit && clampPercent(group.discountPercent) !== 0) || !groupAllowsVariant(group, /** @type {any} */ (line)?.merchandise?.id)) continue;
           if (!group.roundBundlePerUnit && (group.accessories || []).some(a => accPercent(group, a.productId) !== 0)) continue;
           const view = kitView(grp, group);
-          if (!allPresentUnder(group, view.present)) continue;
-          candidateQty = Math.min(candidateQty, kitCount(group, view.mainQty, view.qmap));
+          if (!view.complete) continue;
+          candidateQty = Math.min(candidateQty, view.count);
         }
         if (dealQty.has(line.id)) continue; // already took a (better) deal
         const tail = gidTail(/** @type {any} */ (line?.merchandise)?.product?.id);
@@ -840,11 +858,11 @@ export function compute(input) {
       // on sale (compare-at above its price) → the deal comes on top: "extra".
       const unit = Number(line?.cost?.amountPerQuantity?.amount) || 0;
       const was = Number(/** @type {any} */ (line)?.cost?.compareAtAmountPerQuantity?.amount) || 0;
-      const group = grp && bid ? findBundleById(mainConfigByGrp.get(grp), bid) : null;
+      const group = grp && bid ? bundleFor(mainConfigByGrp.get(grp), bid) : null;
       if (group?.roundBundlePerUnit) {
         // Keep the existing one-lens/one-main allowance. The extra lens offer
         // applies to the already discounted main; controllers keep kit pricing.
-        const view = kitView(grp, group), complete = Math.min(lineQty, kitCount(group, view.mainQty, view.qmap));
+        const view = kitView(grp, group), complete = Math.min(lineQty, view.count);
         const cents = Math.round(unit * 100), net = Math.round(cents * (1 - clampPercent(group.discountPercent) / 100));
         const extra = net - Math.round(net * (1 - deal.pct / 100));
         const amount = (cents - net) * complete + extra * Math.min(deal.qty, complete);
@@ -888,16 +906,16 @@ export function compute(input) {
       // gated on the full kit being present (all-or-nothing).
       if (grp && bid) {
         const config = mainConfigByGrp.get(grp);
-        const group = findBundleById(config, bid);
+        const group = bundleFor(config, bid);
         const kv = group ? kitView(grp, group) : null;
-        if (group && kv && groupAllowsVariant(group, /** @type {any} */ (line?.merchandise)?.id) && allPresentUnder(group, kv.present)) {
+        if (group && kv && groupAllowsVariant(group, /** @type {any} */ (line?.merchandise)?.id) && kv.complete) {
           // "end"-mode limited bundle: full price outside the window (the deep
           // price is the time-gated limited node's job); the main node gives 0.
           const endMode =
             group.limited && group.limited.enabled && group.limited.mode === "end";
           const pct = endMode ? 0 : clampPercent(group.discountPercent);
           // Only complete kits get the bundle price — extra mains stay full price.
-          const cap = kitCount(group, kv.mainQty, kv.qmap);
+          const cap = kv.count;
           const qty = Math.min(lineQty, cap);
           if (pct > 0 && qty > 0) {
             discounts.push({
@@ -914,12 +932,12 @@ export function compute(input) {
     // A bundle gift is free only for a complete, correctly configured PAID kit.
     // Gift lines never complete that kit, and duplicate gift lines share one cap.
     if (grp && bid && free) {
-      const group = findBundleById(mainConfigByGrp.get(grp), bid);
+      const group = bundleFor(mainConfigByGrp.get(grp), bid);
       const gift = group && !offGroup(group) && (group.gifts || []).find(g =>
-        g.productId === pid && (!g.variantIds?.length || g.variantIds.map(gidTail).includes(gidTail(line?.merchandise?.id))));
+        g.productId === pid && (!g.variantIds?.length || (Array.isArray(g.variantIds) && g.variantIds.includes(line?.merchandise?.id)) || g.variantIds.map(gidTail).includes(gidTail(line?.merchandise?.id))));
       if (!gift) continue;
       const kv = kitView(grp, group);
-      const cap = allPresentUnder(group, kv.present) ? kitCount(group, kv.mainQty, kv.qmap) : 0;
+      const cap = kv.complete ? kv.count : 0;
       const key = grp + "|" + bid + "|" + pid;
       const left = bundleGiftRemaining.has(key) ? bundleGiftRemaining.get(key) : cap;
       const qty = Math.min(lineQty, left);
@@ -934,16 +952,15 @@ export function compute(input) {
       // group present under that tag.
       const config = mainConfigByGrp.get(grp);
       if (!config) continue; // bundle main removed -> back to full price
-      const present = presentByGrp.get(grp);
 
       let best = 0;
       let bestGroup = null;
-      const chosenGroup = bid ? findBundleById(config, bid) : null;
+      const chosenGroup = bid ? bundleFor(config, bid) : null;
       if (chosenGroup?.roundBundlePerUnit) {
         // An opted-in exact-price kit uses its chosen group, never a cheaper
         // overlapping sibling that happens to share the same controller.
         const view = kitView(grp, chosenGroup);
-        if (!offGroup(chosenGroup) && groupHasProduct(chosenGroup, pid) && accVariantOk(chosenGroup, pid, /** @type {any} */ (line?.merchandise)?.id) && view.mainQty > 0 && allPresentUnder(chosenGroup, view.present)) {
+        if (!offGroup(chosenGroup) && groupHasProduct(chosenGroup, pid) && accVariantOk(chosenGroup, pid, /** @type {any} */ (line?.merchandise)?.id) && view.mainQty > 0 && view.complete) {
           best = clampPercent(chosenGroup.discountPercent);bestGroup = chosenGroup;
         }
       } else if (lo) {
@@ -956,7 +973,7 @@ export function compute(input) {
           groupHasProduct(group, pid) &&
           accVariantOk(group, pid, /** @type {any} */ (line?.merchandise)?.id) &&
           kitView(grp, group).mainQty > 0 &&
-          allPresentUnder(group, kitView(grp, group).present)
+          kitView(grp, group).complete
         ) {
           const endMode = group.limited && group.limited.mode === "end";
           // A bundle is ONE discount on the whole kit: the group %, not any
@@ -972,7 +989,7 @@ export function compute(input) {
           if (!groupHasProduct(group, pid)) continue;
           if (!accVariantOk(group, pid, /** @type {any} */ (line?.merchandise)?.id)) continue;
           const kv = kitView(grp, group);
-          if (!kv.mainQty || !allPresentUnder(group, kv.present)) continue;
+          if (!kv.mainQty || !kv.complete) continue;
           const percent = clampPercent(group.discountPercent);
           if (percent > best) {
             best = percent;
@@ -984,7 +1001,7 @@ export function compute(input) {
       if (best <= 0) continue;
       // Cap to complete kits so extra mains don't inflate the discounted count.
       const bkv = kitView(grp, bestGroup);
-      const cap = kitCount(bestGroup, bkv.mainQty, bkv.qmap);
+      const cap = bkv.count;
       const qty = Math.min(lineQty, cap);
       if (qty <= 0) continue;
       discounts.push({

@@ -51,10 +51,10 @@ query RunInput {
           product {
             id
             addonConfig: metafield(namespace: "custom", key: "addon_config") {
-              value
+              value: jsonValue
             }
             giftTrigger: metafield(namespace: "custom", key: "gift_trigger") {
-              value
+              value: jsonValue
             }
           }
         }
