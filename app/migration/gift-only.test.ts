@@ -42,7 +42,11 @@ function fixture() {
     nodes,
     pageInfo: { hasNextPage: false },
   });
-  const links: { publication: { id: string }; isPublished: boolean }[] = [];
+  const links: {
+    publication: { id: string };
+    isPublished: boolean;
+    publishDate?: string | null;
+  }[] = [];
   const admin = {
     graphql: async (q: string, { variables: v }: any) => {
       let data: any;
@@ -58,7 +62,7 @@ function fixture() {
           validations: page([guard]),
           publications: page([{ id: "channel", name: "Online Store" }]),
           productVariants: page([{ id: "gid://shopify/ProductVariant/" + id }]),
-          product: { resourcePublicationsV2: page(links) },
+          product: { status: part.status, resourcePublicationsV2: page(links) },
         };
       else if (q.includes("mutation GiftLabels")) {
         for (const m of v.metafields) {
@@ -82,6 +86,18 @@ function fixture() {
         else part.template = v.product.templateSuffix;
         writes.push(v.product.status || "template");
         data = { productUpdate: { userErrors: [], product: part } };
+      } else if (q.includes("mutation GiftDraftChannels")) {
+        expect(part.status).toBe("DRAFT");
+        expect(part.protected).toBe(true);
+        expect(v.id).toBe("gid://shopify/Product/" + internalPart.product);
+        for (const { publicationId } of v.input) {
+          expect(publicationId).not.toBe("channel");
+          const i = links.findIndex((l) => l.publication.id === publicationId);
+          expect(i).toBeGreaterThanOrEqual(0);
+          links.splice(i, 1);
+        }
+        writes.push("unstage");
+        data = { publishableUnpublish: { userErrors: [] } };
       } else if (q.includes("mutation GiftChannel")) {
         part.online = true;
         links.push({
@@ -138,6 +154,51 @@ describe("protected legacy gift", () => {
     links.pop();
     fetch.mockResolvedValueOnce(new Response("ordinary page"));
     await expect(run()).rejects.toThrow(/模板/);
+    expect(writes).toEqual([]);
+  });
+  it("unstages only the five known draft channels before activation and retains the store", async () => {
+    const { links, run, writes } = fixture();
+    for (const n of [
+      "27228667977",
+      "40537948239",
+      "75942953039",
+      "31643861071",
+      "91064959055",
+    ])
+      links.push({
+        publication: { id: "gid://shopify/Publication/" + n },
+        isPublished: false,
+        publishDate: null,
+      });
+    links.push({
+      publication: { id: "channel" },
+      isPublished: false,
+      publishDate: null,
+    });
+    expect(await run()).toBe(true);
+    expect(writes).toEqual([
+      "mark",
+      "template",
+      "unstage",
+      "ACTIVE",
+      "publish",
+    ]);
+    expect(links.every((l) => l.publication.id === "channel")).toBe(true);
+  });
+  it("stops before writes for a new channel or scheduled publication", async () => {
+    const { links, run, writes } = fixture();
+    links.push({
+      publication: { id: "gid://shopify/Publication/27228667977" },
+      isPublished: false,
+      publishDate: "2027-02-01T00:00:00Z",
+    });
+    await expect(run()).rejects.toThrow(/排期/);
+    links[0] = {
+      publication: { id: "other" },
+      isPublished: false,
+      publishDate: null,
+    };
+    await expect(run()).rejects.toThrow(/销售渠道/);
     expect(writes).toEqual([]);
   });
   it("rolls back a publication failure to draft and retries without overwriting markers", async () => {

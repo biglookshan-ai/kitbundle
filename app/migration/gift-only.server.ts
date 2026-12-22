@@ -16,7 +16,10 @@ const gate = `query GiftAccess{currentAppInstallation{app{id}accessScopes{handle
  validations(first:100){nodes{enabled shopifyFunction{title app{id}}} pageInfo{hasNextPage}}
  publications(first:100){nodes{id name catalog{title}} pageInfo{hasNextPage}}
  productVariants(first:2,query:"barcode:538797"){nodes{id} pageInfo{hasNextPage}}
- product(id:$id){resourcePublicationsV2(first:100,onlyPublished:false){nodes{publication{id} isPublished} pageInfo{hasNextPage}}}
+ product(id:$id){status resourcePublicationsV2(first:100,onlyPublished:false){nodes{publication{id} publishDate isPublished} pageInfo{hasNextPage}}}
+}`,
+  unstage = `mutation GiftDraftChannels($id:ID!,$input:[PublicationInput!]!){
+ publishableUnpublish(id:$id,input:$input){userErrors{field message}}
 }`,
   update = `mutation GiftVisibility($product:ProductUpdateInput!){productUpdate(product:$product){product{id status templateSuffix}userErrors{field message}}}`,
   mark = `mutation GiftLabels($metafields:[MetafieldsSetInput!]!){metafieldsSet(metafields:$metafields){userErrors{field message}}}`,
@@ -34,7 +37,7 @@ async function graphql(
     throw Error("Shopify 未确认赠品更新，请刷新并核对后台商品。");
   return result.data;
 }
-async function channel(admin: CatalogAdmin) {
+async function channel(admin: CatalogAdmin, allowDraft = false) {
   const app = (await graphql(admin, gate)).currentAppInstallation;
   const scopes = new Set(
     app?.accessScopes?.map((s: { handle: string }) => s.handle),
@@ -77,12 +80,40 @@ async function channel(admin: CatalogAdmin) {
     matches.length !== 1 ||
     !links ||
     links.pageInfo.hasNextPage ||
-    links.nodes.some((l: any) => l.publication.id !== matches[0].id)
+    !matches[0].id ||
+    (allowDraft && data.product.status !== "DRAFT")
   )
     throw Error("无法确认仅发布至 Online Store，请核对商品销售渠道。");
+  // Draft channel selections are staged, even when isPublished is false.
+  // Only remove the reviewed, unscheduled selections on the confirmed draft.
+  const known = new Set(
+    [
+      "27228667977",
+      "40537948239",
+      "75942953039",
+      "31643861071",
+      "91064959055",
+    ].map((n) => "gid://shopify/Publication/" + n),
+  );
+  const others = links.nodes.filter(
+    (l: any) => l.publication.id !== matches[0].id,
+  );
+  if (
+    others.some(
+      (l: any) =>
+        !allowDraft ||
+        l.isPublished !== false ||
+        l.publishDate !== null ||
+        !known.has(l.publication.id),
+    )
+  )
+    throw Error("销售渠道有变化或已排期，请核对 538797，暂不要修改旧设置。");
   return {
+    pending: others.map((l: any) => ({ publicationId: l.publication.id })),
     publicationId: matches[0].id,
-    published: links.nodes.some((l: any) => l.isPublished),
+    published: links.nodes.some(
+      (l: any) => l.publication.id === matches[0].id && l.isPublished,
+    ),
   };
 }
 async function verifyTemplate(handle: string, preview = false) {
@@ -111,7 +142,7 @@ export async function checkPartAccess(admin: CatalogAdmin, f: Facts, row: Row) {
   if (!v || !row.free.some((g) => g.id === v.id)) return "";
   try {
     if (giftMode(v) === "ready") await checkFreeOnly(admin, v);
-    else if (giftMode(v) === "prepare") await channel(admin);
+    else if (giftMode(v) === "prepare") await channel(admin, true);
   } catch (e) {
     const message = e instanceof Error ? e.message : "";
     return /[\u4e00-\u9fff]/.test(message)
@@ -136,7 +167,7 @@ export async function ensureFreeOnly(
     d.issues[0] !== setupMessage
   )
     throw Error("原组合或赠品状态已变化，请刷新。");
-  const { publicationId } = await channel(admin);
+  const { publicationId, pending } = await channel(admin, true);
   await verifyTemplate(f.products[row.id].handle, true);
   const change = (fields: Record<string, string>) =>
     graphql(admin, update, { product: { id, ...fields } }, "productUpdate");
@@ -180,6 +211,26 @@ export async function ensureFreeOnly(
     prepared.template !== giftTemplate
   )
     throw Error("未确认草稿保护设置，已停止发布。");
+  if (pending.length) {
+    const now = await channel(admin, true);
+    const ids = (x: { publicationId: string }[]) =>
+      x
+        .map((p) => p.publicationId)
+        .sort()
+        .join(",");
+    if (ids(now.pending) !== ids(pending))
+      throw Error("草稿发布渠道已变化，未上架，请刷新核对。");
+    await graphql(
+      admin,
+      unstage,
+      { id, input: pending },
+      "publishableUnpublish",
+    );
+  }
+  // A successful mutation can precede propagation. Never proceed on a stale or incomplete read.
+  const final = await channel(admin, true);
+  if (final.pending.length || final.publicationId !== publicationId)
+    throw Error("尚未确认仅保留 Online Store，赠品仍为草稿，请刷新核对。");
   try {
     await change({ status: "ACTIVE" });
     if (!(await channel(admin)).published)

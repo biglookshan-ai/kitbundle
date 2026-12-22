@@ -1062,7 +1062,7 @@ function Detail({
         !window.confirm(
           "确认将 " +
             internalPart.code +
-            " 的原商品从草稿改为赠品专用？将隐藏商品页并限制单买，只在 Free 区显示 FREE。所有共用该配件的款式都会使用此状态。不会修改其他赠品。",
+            " 的原商品从草稿改为赠品专用？只保留 Online Store，移除该草稿在其他渠道的待发布设置。隐藏商品页并限制单买，只在 Free 区显示 FREE。所有共用该配件的款式都会使用此状态。不会修改其他赠品。",
         )
       )
         return;
@@ -1467,8 +1467,8 @@ function Detail({
         {data.error && <div className="mg-warn">{data.error}</div>}
         {offer && (
           <div className="mg-warn">
-            {internalPart.code} ·
-            草稿配件。继续时将自动设为赠品专用，隐藏商品页、限制单买，仅显示
+            {internalPart.code} · 草稿配件。确认后仅保留 Online
+            Store，自动设为赠品专用，隐藏商品页、限制单买，仅显示
             FREE。无需另建商品。
           </div>
         )}
