@@ -102,6 +102,11 @@ export type Job = {
   cartPending?: boolean;
   draft?: GiftCampaign;
   headingSet?: boolean;
+  contentsRevision?: string;
+  contentsResult?: {
+    state: "updated" | "checked" | "waiting" | "review";
+    message: string;
+  };
   stage: Stage;
   owner?: Person;
   note?: string;
@@ -164,6 +169,7 @@ export function draftHeading(job: Job) {
     : value;
 }
 export const actions = {
+  contents: "更新商品装箱清单",
   heading: "更新前台赠品标题",
   enqueue: "加入转换队列",
   assign: "分派",

@@ -1,3 +1,4 @@
+import { checkContents, scanContents } from "../migration/contents.server";
 import { useEffect } from "react";
 import { drainQueue } from "../migration/queue.server";
 import {
@@ -58,11 +59,18 @@ export async function loader({ request }: LoaderFunctionArgs) {
     actor.role === "admin" ? team() : ([] as Person[]),
     progress(id),
   ]);
-  let scan: Awaited<ReturnType<typeof scanCatalog>> | null = null;
+  let scan:
+    | (Awaited<ReturnType<typeof scanCatalog>> & {
+        contents: Awaited<ReturnType<typeof scanContents>>;
+      })
+    | null = null;
   let scanError = "";
   if (new URL(request.url).searchParams.get("scan") === "yes") {
     try {
-      scan = await scanCatalog(admin);
+      scan = {
+        ...(await scanCatalog(admin)),
+        contents: await scanContents(admin, latest),
+      };
     } catch (e) {
       scanError = messageFor(e);
     }
@@ -86,6 +94,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       ];
     }),
   );
+  const contents = await checkContents(admin, row, latest).catch(() => null);
   let facts: Facts | null = null,
     error = "";
   try {
@@ -108,6 +117,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       },
       scan,
       scanError,
+      contents,
       people,
       rows,
       products,

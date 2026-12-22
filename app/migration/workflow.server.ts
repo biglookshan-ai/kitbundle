@@ -1,3 +1,4 @@
+import { syncContents } from "./contents.server";
 import { randomUUID } from "node:crypto";
 import { targetCode } from "./grouping";
 import { scopeFor, planWrite, saveHeading } from "./sharing.server";
@@ -211,6 +212,24 @@ export async function operate({
         ? form.getAll("gift").map(String)
         : job.selectedGifts;
     row = withGifts(base, selection);
+    if (intent === "contents") {
+      if (
+        !canAccess(actor, "gifts", true) ||
+        job.stage !== "done" ||
+        !job.campaign
+      )
+        throw Error("请先完成转换并核对编辑权限。");
+      const applied = await syncContents(
+        admin,
+        base,
+        await progress(),
+        String(form.get("contentsRevision") || ""),
+      );
+      if (applied.state === "waiting" || applied.state === "review")
+        throw Error(applied.message);
+      job.contentsResult = applied;
+      return write("succeeded", applied.message);
+    }
     if (intent === "heading") {
       if (
         !canAccess(actor, "gifts", true) ||
@@ -264,6 +283,15 @@ export async function operate({
       }
       job.owner ??= actorRef;
       delete job.cartPending;
+      // A recheck of an already finished conversion must remain a cart-only check.
+      delete job.contentsRevision;
+      if (job.stage !== "done") {
+        job.contentsRevision = String(form.get("contentsRevision") || "").slice(
+          0,
+          64,
+        );
+        delete job.contentsResult;
+      }
       job.queue = { key: randomUUID(), at: new Date().toISOString() };
       delete job.lastError;
       delete job.result;
@@ -500,7 +528,33 @@ export async function operate({
         throw Error(job.lastError);
       }
       job.stage = "done";
-      return write("succeeded", "设置回读、领取及拒赠购物车实测通过。" + note);
+      // Description changes are independent of checkout. Never replay activation
+      // because a merchant needs to confirm a line in the product description.
+      if (job.contentsRevision) {
+        try {
+          const latest = await progress();
+          latest[id] = { ...now, job };
+          job.contentsResult = await syncContents(
+            admin,
+            base,
+            latest,
+            job.contentsRevision,
+            true,
+          );
+        } catch (e) {
+          job.contentsResult = {
+            state: "review",
+            message: "商品描述需核对。" + messageFor(e),
+          };
+        }
+      }
+      delete job.contentsRevision;
+      return write(
+        "succeeded",
+        "设置回读、领取及拒赠购物车实测通过。" +
+          note +
+          (job.contentsResult?.message || ""),
+      );
     }
     throw Error("当前进度不允许这个操作，请刷新");
   });

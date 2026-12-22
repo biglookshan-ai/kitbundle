@@ -1,3 +1,9 @@
+import { ContentsPanel } from "./ContentsPanel";
+import {
+  contentsText,
+  type ContentsKind,
+  type ContentsPreview,
+} from "./contents";
 import { DEFAULT_GIFT_HEADING } from "../models/gift-campaign";
 import { Ownership } from "./Ownership";
 import { GiftSummary } from "./GiftSummary";
@@ -58,6 +64,7 @@ type Data = {
     }
   >;
   current: RecordView;
+  contents?: ContentsPreview | null;
   id: string;
   facts: Facts | null;
   error: string;
@@ -74,6 +81,7 @@ type Props = {
     at: string;
     nested: string[];
     ownerStates: Record<string, string>;
+    contents: Record<string, ContentsKind>;
   };
   scanning: boolean;
   scanError?: string;
@@ -138,6 +146,12 @@ function BatchBoard({
   scanError,
 }: Props) {
   const { id, rows: allRows, products, actor, records } = data;
+  // Keep the current product's scan badge in step with the live detail panel.
+  if (scan && data.contents && scan.contents[id] !== data.contents.kind)
+    scan = {
+      ...scan,
+      contents: { ...scan.contents, [id]: data.contents.kind },
+    };
   const currentBatch = batchOf(allRows.find((x) => x.id === id)!);
   const rows = useMemo(
     () => batchRows(allRows, currentBatch),
@@ -201,6 +215,8 @@ function BatchBoard({
     groups.filter((g) => g.length > 1).map((g) => products[g[0].id].product),
   );
   const matchCategory = (x: Row, key: string) => {
+    if (key.startsWith("contents-"))
+      return scan?.contents[x.id] === key.slice(9);
     switch (key) {
       case "child":
         return scan?.ownerStates[x.id] === "child";
@@ -230,6 +246,12 @@ function BatchBoard({
     ...(scan && currentBatch === "single" ? [["child", "旧子链接持有"]] : []),
     ...(scan && currentBatch !== "kit"
       ? [["checkOwner", "条码冲突或未核实"]]
+      : []),
+    ...(scan
+      ? Object.entries(contentsText).map(([k, t]) => [
+          "contents-" + k,
+          "清单 · " + t,
+        ])
       : []),
     ["multi", "同页多款"],
     ...Object.entries(giftTypes),
@@ -467,6 +489,27 @@ function BatchBoard({
             需调整 {pending.length - possible}
           </button>
           <small>初查只核对商品条件，生成前会重新读取。</small>
+          <div className="mg-contents-filters">
+            <b>本批装箱清单</b>
+            {Object.entries(contentsText).map(([k, t]) => {
+              const filter = "contents-" + k;
+              return (
+                <button
+                  key={k}
+                  aria-pressed={category === filter}
+                  onClick={() => {
+                    setSearch("");
+                    setChecked([]);
+                    setScope("all");
+                    setStatus("");
+                    setCategory(category === filter ? "" : filter);
+                  }}
+                >
+                  {t} {rows.filter((r) => scan.contents[r.id] === k).length}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
       {result && !inline && batchResult.length > 0 && result.token !== hide && (
@@ -721,6 +764,16 @@ function BatchBoard({
                         )}
                       </span>
                       <span className="mg-title">{v.title}</span>
+                      {scan && (
+                        <small>
+                          清单 ·{" "}
+                          {[
+                            ...new Set(
+                              g.map((r) => contentsText[scan.contents[r.id]]),
+                            ),
+                          ].join(" / ")}
+                        </small>
+                      )}
                       {!isMulti && (
                         <small>
                           {first.free
@@ -982,6 +1035,7 @@ function Detail({
       intent,
       who,
       note,
+      contentsRevision: data.contents?.revision || "",
       heading: previewHeading,
       previousHeading: entry?.badge ?? "",
       members: [...(row.members || [])].sort().join(","),
@@ -1335,6 +1389,15 @@ function Detail({
                 : [...prev, key],
             )
           }
+        />
+        <ContentsPanel
+          preview={data.contents}
+          changed={changed || editing || invalid}
+          job={job}
+          products={products}
+          update={() => run("contents")}
+          disabled={!editable || !actor.publish || busy || headingDirty}
+          backend={store + "/products/" + original.product}
         />
         {changeTarget ? (
           <p>候选条码已变化，保存方案时会重新核对归属。</p>

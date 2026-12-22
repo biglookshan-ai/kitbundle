@@ -92,7 +92,8 @@ async function run(task: Ticket) {
     const job = { ...current.job };
     const ok = !error && job.stage === "done";
     const message = ok
-      ? "领取和拒赠均已实测，价格与数量符合预期。"
+      ? "领取和拒赠均已实测，价格与数量符合预期。" +
+        (job.contentsResult?.message || "")
       : error || "验收未通过，请检查设置。";
     delete job.queue;
     job.result = { ok, at: new Date().toISOString() };
@@ -109,7 +110,9 @@ async function run(task: Ticket) {
       (job.cartPending
         ? " · 已启用，购物车待复查"
         : ok
-          ? " · 赠品转换已完成"
+          ? job.contentsResult?.state === "review"
+            ? " · 转换完成，清单需核对"
+            : " · 赠品转换已完成"
           : " · 转换需要检查");
     const [, ev] = await prisma.$transaction([
       prisma.workspaceEvent.update({

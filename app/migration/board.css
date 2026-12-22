@@ -1239,3 +1239,136 @@
     display: none;
   }
 }
+
+/* Product description is a separate result from checkout acceptance. */
+.mg .mg-pack {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 14px 16px;
+  margin: 16px 0;
+  background: #fff;
+}
+.mg-pack-top,
+.mg-pack-bottom,
+.mg-contents-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.mg-pack-top > b {
+  font-size: 15px;
+}
+.mg-pack-top b span,
+.mg-pack-bottom span,
+.mg-pack-pair span,
+.mg .mg-pack p {
+  font-size: 13px;
+  color: #596777;
+  font-weight: 450;
+}
+.mg-pack-top b span {
+  margin-left: 4px;
+}
+.mg-pack-top a {
+  margin-left: auto;
+  font-size: 13px;
+}
+.mg-pack-top em {
+  color: #21569b;
+  background: #eaf2ff;
+  font-size: 12px;
+  font-weight: 650;
+  font-style: normal;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.mg-pack-top em.ok {
+  background: #e5f5ed;
+  color: #19624b;
+}
+.mg-pack-top em.check {
+  background: #fff1d6;
+  color: #87470c;
+}
+.mg-pack strong {
+  color: #c0341d;
+}
+.mg-pack-lines,
+.mg-pack-checked,
+.mg .mg-pack p,
+.mg-pack-bottom {
+  margin-top: 10px;
+}
+.mg-pack-lines {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 1px;
+  background: var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.mg-pack-lines > b,
+.mg-pack-pair > div {
+  background: #f6f8fa;
+  padding: 7px 11px;
+  font-size: 13px;
+}
+.mg-pack-lines > b {
+  color: #566577;
+  padding-bottom: 1px;
+}
+.mg-pack-lines > b:nth-child(2),
+.mg-pack-pair > div + div {
+  background: #f1f9f6;
+}
+.mg-pack-pair {
+  display: contents;
+}
+.mg-pack-checked {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+}
+.mg-pack-bottom {
+  justify-content: space-between;
+}
+.mg .mg-pack-bottom button {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+.mg-contents-filters {
+  width: 100%;
+  border-top: 1px solid #cfdfda;
+  padding-top: 10px;
+}
+.mg .mg-contents-filters button[aria-pressed="true"] {
+  background: var(--brand);
+  color: white;
+}
+@media (max-width: 600px) {
+  .mg .mg-pack {
+    padding: 12px;
+  }
+  .mg-pack-top b span,
+  .mg-pack-lines > b {
+    display: none;
+  }
+  .mg-pack-lines {
+    display: block;
+  }
+  .mg-pack-pair > div:before {
+    content: "原文";
+    display: block;
+    font-size: 11px;
+    color: #536375;
+    font-weight: 700;
+  }
+  .mg-pack-pair > div + div:before {
+    content: "赠品清单";
+    color: var(--brand);
+  }
+  .mg-pack-pair > div + div {
+    border-bottom: 1px solid var(--line);
+  }
+}

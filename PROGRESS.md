@@ -1,3 +1,10 @@
+## 2026-12-22 · 商品描述赠品清单核对与自动补全
+
+- **状态** [工作台](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration?variant=56003719332218) 已更新至 kitbundle-gift-contents-20261222-r1。正式商品描述仅只读检查，未批量改动。
+- **进度** 逐款展示 Package Contents 原文及补全效果，整批可按状态筛选。新转换验收通过后自动补 (Free) 或缺失的赠品行。共用清单等全部通过，存在歧义保留人工核对。已完成款式可点「更新清单」。
+- **最近完成** 只读核对 50 页 108 款，128 项测试和两轮隔离浏览器流程通过，已核实线上资源。[操作、边界和报告](docs/releases/2026-12-22-package-contents/README.md)
+- **下一步** 观察首个实际转换后的清单回读情况。优先核对 APARO 534721 的 534795 单件链接。双入口暂缓。
+
 ## 2026-12-22 · 赠品标题、红色标识与同页进度
 
 - **状态** [工作台](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration?variant=56002454978938) 已更新至 kitbundle-gift-heading-20261222-r1。既有活动保留原前台标题。
