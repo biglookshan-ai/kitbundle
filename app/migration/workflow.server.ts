@@ -1,3 +1,4 @@
+import { ensureFreeOnly, checkFreeOnly } from "./gift-only.server";
 import { syncContents } from "./contents.server";
 import { randomUUID } from "node:crypto";
 import { targetCode } from "./grouping";
@@ -13,6 +14,10 @@ import {
   resyncAll,
 } from "../models/gift-campaign.server";
 import {
+  soldOut,
+  giftMode,
+  internalPart,
+  setupMessage,
   actions,
   giftHeading,
   draftHeading,
@@ -295,13 +300,15 @@ export async function operate({
       job.queue = { key: randomUUID(), at: new Date().toISOString() };
       delete job.lastError;
       delete job.result;
-      if (!direct)
-        return write("pending", "等待核对旧设置、启用及购物车实测。");
+      if (!direct) return write("pending", "等待核对旧设置并启用。");
     }
     if (["active", "done", "publishing"].includes(job.stage))
       row = scopeFor(row, await progress(), true);
-    const f = await inspect(admin, row);
-    const d = diagnosis(row, f, products);
+    let f = await inspect(admin, row);
+    let d = diagnosis(row, f, products);
+    const usesPart = row.free.some((g) => g.id === internalPart.id);
+    if (usesPart && ["activate", "retry", "finish", "review"].includes(intent))
+      await checkFreeOnly(admin, f.products[internalPart.id]);
     job.owner ??= actorRef;
     if ((intent === "prepare" && job.stage === "todo") || starting || direct) {
       if (
@@ -315,16 +322,49 @@ export async function operate({
         throw Error("旧设置已变化，不能改选赠品。请核对原 PK 组成。");
       if (starting && !d.intact && shape(base.free) !== shape(row.free))
         throw Error("原 PK 组成已改变，不能重新指定赠品。");
-      if (d.issues.length)
-        throw Error(
-          d.issues.join("，") || "旧组成已变，不能依据过期清单建配置",
-        );
       if (await getCampaign(shop, campId(id)))
         throw Error("存在同编号活动，请检查历史");
+      if (
+        usesPart &&
+        (starting || direct) &&
+        d.issues.length === 1 &&
+        d.issues[0] === setupMessage
+      ) {
+        if (
+          !canAccess(actor, "gifts", true) ||
+          !base.free.some((g) => g.id === internalPart.id) ||
+          form.get("preparePart") !== internalPart.id ||
+          form.get("plan") !== shape(row.free) ||
+          !d.intact ||
+          (row.paid.length === 1 && row.paid[0].q === 1)
+        )
+          throw Error("请刷新并确认赠品专用设置，暂不要修改旧设置。");
+        const updated = await withProductWrite(
+          shop,
+          "free-only:" + internalPart.product,
+          () => ensureFreeOnly(admin, row, () => inspect(admin, row)),
+        );
+        if (updated)
+          await write(
+            "succeeded",
+            internalPart.code +
+              " 已从草稿更新为赠品专用，已核对单卖保护与前台隐藏。",
+          );
+        f = await inspect(admin, row);
+        d = diagnosis(row, f, products);
+        if (!d.intact || Number(form.get("price")) !== f.products[id].price)
+          throw Error("赠品状态已更新，原设置或售价发生变化，请刷新核对。");
+      }
+      if (d.issues.length) throw Error(d.issues.join("，"));
+      if (usesPart && giftMode(f.products[internalPart.id]) === "ready")
+        await checkFreeOnly(admin, f.products[internalPart.id]);
       // Only an individual start tests a separate anonymous cart.
       // A batch can still prepare drafts without sending storefront traffic.
       if (intent === "start" && d.intact) {
-        job.receipts = [await cartCheck(row, f, "old", 1)];
+        job.oldCartSkipped = soldOut(f.products[id]);
+        job.receipts = job.oldCartSkipped
+          ? []
+          : [await cartCheck(row, f, "old", 1)];
       }
       job.lastError = undefined;
       delete job.result;
@@ -373,6 +413,7 @@ export async function operate({
       if (
         activate &&
         !row.paid.length &&
+        !soldOut(f.products[id]) &&
         !job.receipts?.some((x) => x.phase === "old" && x.n === 1)
       ) {
         job.receipts = [await cartCheck(row, f, "old", 1)];
@@ -454,6 +495,7 @@ export async function operate({
       }
     }
     if (intent === "cart") {
+      if (soldOut(f.products[id])) throw Error("主品缺货，已跳过购物车实测。");
       const phase = String(form.get("phase")),
         n = Number(form.get("n"));
       if (
@@ -512,10 +554,14 @@ export async function operate({
         (x) => x.phase === "old" || x.n !== 1,
       );
       try {
-        for (const test of ["yes", "no"] as const) {
-          job.receipts.push(await cartCheck(row, f, test, 1));
+        const latestFacts = await inspect(admin, row);
+        requireClean(row, job, latestFacts, true);
+        job.skippedCart = soldOut(latestFacts.products[id]);
+        if (!job.skippedCart) {
+          for (const test of ["yes", "no"] as const)
+            job.receipts.push(await cartCheck(row, latestFacts, test, 1));
+          requireClean(row, job, await inspect(admin, row), true);
         }
-        requireClean(row, job, await inspect(admin, row), true);
         job.lastError = undefined;
         job.repair = false;
         delete job.cartPending;
@@ -551,7 +597,9 @@ export async function operate({
       delete job.contentsRevision;
       return write(
         "succeeded",
-        "设置回读、领取及拒赠购物车实测通过。" +
+        (job.skippedCart
+          ? "设置已回读。主品缺货，未测试购物车。"
+          : "设置回读、领取及拒赠购物车实测通过。") +
           note +
           (job.contentsResult?.message || ""),
       );

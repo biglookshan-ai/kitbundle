@@ -645,6 +645,10 @@ async function syncGiftOnly(
     }
   }
   const marks = await prisma.giftOnlyMark.findMany({ where: { shop } });
+  // The dedicated migration part is protected independently of any campaign.
+  // A mixed campaign must never own (or clear) its permanent marker.
+  const permanent = "gid://shopify/Product/15051241095546";
+  byProduct.delete(permanent);
   const marked = new Map(marks.map((m) => [m.productId, m]));
   if (!byProduct.size && !marks.length) return [];
   const errors: string[] = [];
@@ -695,7 +699,7 @@ async function syncGiftOnly(
   }
 
   // Marks no campaign needs any more.
-  const gone = marks.filter((m) => !byProduct.has(m.productId));
+  const gone = marks.filter((m) => m.productId !== permanent && !byProduct.has(m.productId));
   const dels: any[] = [];
   for (const m of gone) {
     dels.push({ ownerId: m.productId, namespace: GIFT_ONLY_NS, key: GIFT_ONLY_KEY });

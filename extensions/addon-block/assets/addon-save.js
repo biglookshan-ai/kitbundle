@@ -2987,10 +2987,11 @@
     var list=el("div","cgp-free__list"+(ctx.bundleGiftsDeclined?" is-declined":""));
     gifts.forEach(function(entry){
       var g=entry.gift,row=el("div","cgp-free__row"),check=el("span","cgp-check"+(ctx.bundleGiftsDeclined?"":" is-on"));row.appendChild(check);
-      var thumb=el("a","cgp-free__thumb"),img=el("img");thumb.href=g.url;thumb.target="_blank";thumb.rel="noopener";img.src=g.image;img.alt=g.title;img.loading="lazy";thumb.appendChild(img);row.appendChild(thumb);
-      var info=el("div","cgp-free__info"),name=el("a","cgp-free__name",giftQuantityTitle(g.title,entry.qty));name.href=g.url;name.target="_blank";name.rel="noopener";info.appendChild(name);
+      var internalFree=String(g.id)==="55258764018042";
+      var thumb=el(internalFree?"span":"a","cgp-free__thumb"),img=el("img");if(!internalFree){thumb.href=g.url;thumb.target="_blank";thumb.rel="noopener";}img.src=g.image;img.alt=g.title;img.loading="lazy";thumb.appendChild(img);row.appendChild(thumb);
+      var info=el("div","cgp-free__info"),name=el(internalFree?"span":"a","cgp-free__name",giftQuantityTitle(g.title,entry.qty));if(!internalFree){name.href=g.url;name.target="_blank";name.rel="noopener";}info.appendChild(name);
       var meta=el("div","cgp-free__meta-row");meta.appendChild(el("span","cgp-free__badge","FREE"));
-      var value=g.compareAtPrice || g.price;
+      var value=internalFree?0:(g.compareAtPrice || g.price);
       row.dataset.giftTitle=g.title;row.dataset.giftUnits=String(entry.qty);row.dataset.giftUnitValue=String(value || 0);
       if(value)meta.appendChild(el("span","cgp-free__price",money(value*entry.qty,ctx.root.getAttribute("data-currency") || "USD")));info.appendChild(meta);row.appendChild(info);list.appendChild(row);
     });
@@ -3093,7 +3094,8 @@
     row.innerHTML = "";
     var offered = offeredVariants(group, data);
     var chosen = firstAvailableIn(offered);
-    var link = data.handle ? "/products/" + data.handle : null;
+    var internalFree = String(data.id) === "15051241095546";
+    var link = !internalFree && data.handle ? "/products/" + data.handle : null;
 
     // Single-select radio when the group offers a choice; else a locked ✓.
     var selector;
@@ -3138,7 +3140,7 @@
         el("span", "cgp-free__was", money(data.price, ctx.currency)),
       );
     }
-    info.appendChild(price);
+    if (!internalFree) info.appendChild(price);
 
     var select = null;
     if (offered.length > 1) {
@@ -4155,7 +4157,9 @@
           };
           // "Included" items aren't sold on their own: plain image + name, no
           // link to their (button-less) product page.
-          var linkable = !c.included;
+          // Keep optional Free semantics. This internal part has no retail page or value.
+          var internalFree = String(data && data.id) === "15051241095546" || h === "dzofilm-ef-lens-mount-adapter-not-included-shim-set-screw-driver";
+          var linkable = !c.included && !internalFree;
           var thumb = el(linkable ? "a" : "span", "cgp-free__thumb");
           if (linkable) {
             thumb.href = href;
@@ -4200,7 +4204,7 @@
                 im.src = source;
               }
             }
-            var val =
+            var val = internalFree ? 0 :
               (v && (v.compare_at_price || v.price)) ||
               (data && (data.compare_at_price || data.price));
             row.dataset.giftTitle = (data && data.title || h).replace(/^[#\s]+/, "");

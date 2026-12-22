@@ -27,7 +27,7 @@ export const query = `query MigrationRead($ids:[ID!]!){
  image{url}
  productVariantComponents(first:1){nodes{quantity}}
  legacy:metafield(namespace:"bundles_app",key:"content"){value}
- product{id title handle status onlineStoreUrl featuredImage{url}
+ product{id title handle status templateSuffix variantsCount{count} hidden:metafield(namespace:"seo",key:"hidden"){value} onlineStoreUrl featuredImage{url}
  stamp:metafield(namespace:"custom",key:"gift_trigger"){value}
  only:metafield(namespace:"custom",key:"kb_gift_only"){value}}
  }}
@@ -126,6 +126,13 @@ function decode(data: Nodes, ids: string[], row: Row): Facts {
       policy: v.inventoryPolicy,
       tracked: v.inventoryItem?.tracked === true,
       protected: !!p.only?.value,
+      hidden: p.hidden?.value,
+      template: p.templateSuffix || "",
+      variants: p.variantsCount?.count,
+      freeOnly: p.only?.value
+        ? JSON.parse(p.only.value)?.freeOnly === true &&
+          !JSON.parse(p.only.value)?.bundleOnly
+        : false,
       native:
         !!v.requiresComponents || !!v.productVariantComponents.nodes.length,
       image: v.image?.url || p.featuredImage?.url || "",

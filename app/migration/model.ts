@@ -37,6 +37,10 @@ export type Inventory = Product & {
   policy: string;
   tracked: boolean;
   protected: boolean;
+  hidden?: string;
+  template?: string;
+  variants?: number;
+  freeOnly?: boolean;
   native: boolean;
   legacyChild?: boolean;
   old: Part[];
@@ -96,6 +100,8 @@ export type Stage =
 export type Job = {
   queue?: { key: string; at: string };
   result?: { at: string; ok: boolean };
+  skippedCart?: boolean;
+  oldCartSkipped?: boolean;
   sharedFrom?: string;
   selectedGifts?: string[];
   repair?: boolean;
@@ -330,6 +336,67 @@ export const ownerLabels = {
   child: "旧子链接持有",
   other: "条码归属异常",
 };
+// Only the selected parent variant can qualify for a stock skip.
+export function soldOut(v?: Inventory) {
+  return (
+    !!v &&
+    v.status === "ACTIVE" &&
+    v.online &&
+    v.tracked &&
+    Number.isSafeInteger(v.qty) &&
+    v.qty < 1 &&
+    v.policy === "DENY"
+  );
+}
+// Only verified legacy parts from the migration catalog qualify for automated
+// publication. Never infer eligibility from a price, a # title or staff input.
+export const internalPart = {
+  id: "55258764018042",
+  product: "15051241095546",
+  code: "538797",
+};
+export const giftTemplate = "cgp-free-only";
+export function giftMode(v: Inventory) {
+  if (
+    v.id !== internalPart.id &&
+    v.product !== internalPart.product &&
+    v.code !== internalPart.code
+  )
+    return "other";
+  if (
+    v.id !== internalPart.id ||
+    v.product !== internalPart.product ||
+    v.code !== internalPart.code ||
+    v.sku !== internalPart.code ||
+    v.variants !== 1 ||
+    v.price !== 0 ||
+    v.native ||
+    v.legacyChild ||
+    v.old.length ||
+    !v.tracked ||
+    v.policy !== "DENY" ||
+    !v.handle ||
+    !/^[a-z0-9-]+$/.test(v.handle)
+  )
+    return "review";
+  const marked = v.freeOnly && v.hidden === "1" && v.protected;
+  if (
+    v.status === "DRAFT" &&
+    !v.online &&
+    (!v.template || v.template === giftTemplate) &&
+    (marked || (!v.protected && v.hidden == null))
+  )
+    return "prepare";
+  if (
+    v.status === "ACTIVE" &&
+    v.online &&
+    marked &&
+    v.template === giftTemplate
+  )
+    return "ready";
+  return "review";
+}
+export const setupMessage = internalPart.code + " 需设为赠品专用";
 export function diagnosis(
   row: Row,
   f: Facts,
@@ -348,8 +415,12 @@ export function diagnosis(
   if (x.protected) issues.push("主品被限制为赠品专用");
   if (!x.online || x.status !== "ACTIVE" || !x.tracked)
     issues.push("主品未公开销售或库存未跟踪");
-  if (!Number.isSafeInteger(x.qty) || (x.qty < 1 && x.policy === "DENY"))
-    issues.push("主品缺货不可加购");
+  if (!Number.isSafeInteger(x.qty) || !["DENY", "CONTINUE"].includes(x.policy))
+    issues.push("无法确认主品库存或缺货销售设置");
+  if (soldOut(x))
+    checks.push(
+      "主品缺货，禁止加购。可正常转换，只核对后台设置，跳过购物车实测。",
+    );
   if (x.price <= 0) issues.push("主品售价异常");
   if (!after && applicable.some((e) => e.kind !== "deal"))
     issues.push("该款已有赠品活动，不能重复启用");
@@ -391,10 +462,18 @@ export function diagnosis(
   for (const g of row.free) {
     const v = f.products[g.id];
     if (!v) continue;
-    if (!v.online || v.status !== "ACTIVE") issues.push(v.code + " 赠品未上架");
-
-    if (v.price === 0 && !v.protected)
-      issues.push(v.code + " 零价配件未设单卖保护");
+    const mode = giftMode(v);
+    if (mode === "prepare" && !after) issues.push(setupMessage);
+    else if (mode === "review" || mode === "prepare")
+      issues.push(v.code + " 赠品专用状态异常，请核对商品、单卖保护与发布状态");
+    else if (
+      mode !== "ready" &&
+      (!v.online || v.status !== "ACTIVE" || (v.price === 0 && !v.protected))
+    )
+      issues.push(
+        v.code +
+          (v.price === 0 ? " 零价赠品需核实上架及单卖保护" : " 赠品未上架"),
+      );
     if (!v.tracked || !Number.isSafeInteger(v.qty))
       issues.push(v.code + " 无法确认赠品库存");
     else if (v.qty < g.q)

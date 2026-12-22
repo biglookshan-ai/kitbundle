@@ -1,0 +1,13 @@
+{% layout none %}
+<!doctype html>
+<html lang="{{ request.locale.iso_code | escape }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="refresh" content="0;url={{ routes.root_url | escape }}">
+  <title>Return to store</title>
+</head>
+<body data-cgp-free-only>
+  <a href="{{ routes.root_url | escape }}">Return to store</a>
+</body>
+</html>

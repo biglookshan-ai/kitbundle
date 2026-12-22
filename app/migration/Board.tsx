@@ -20,6 +20,7 @@ import {
 } from "./grouping";
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 import {
+  soldOut,
   actions,
   draftHeading,
   pendingCart,
@@ -30,6 +31,9 @@ import {
   legacyLink,
   campaignLink,
   diagnosis,
+  giftMode,
+  setupMessage,
+  internalPart,
   store,
   type Row,
   type Product,
@@ -54,6 +58,7 @@ type Data = {
     {
       stage: Stage;
       version: string;
+      skippedCart?: boolean;
       queued: boolean;
       repair?: boolean;
       cartPending?: boolean;
@@ -67,6 +72,7 @@ type Data = {
   contents?: ContentsPreview | null;
   id: string;
   facts: Facts | null;
+  partError?: string;
   error: string;
 };
 type Result = {
@@ -336,8 +342,7 @@ function BatchBoard({
         if (win) {
           win.opener = null;
           win.document.title = "KitBundle";
-          win.document.body.textContent =
-            "正在核对商品及旧购物车，通过后打开旧设置…";
+          win.document.body.textContent = "正在核对商品，通过后打开旧设置…";
           popup.current = { win, href, id, previous: result };
         }
       }
@@ -423,7 +428,9 @@ function BatchBoard({
               {records[r.id].queued
                 ? "队列中"
                 : records[r.id].result?.ok
-                  ? "检查通过"
+                  ? records[r.id].skippedCart
+                    ? "设置完成"
+                    : "检查通过"
                   : records[r.id].cartPending
                     ? "已启用 · 待复查"
                     : "需处理"}
@@ -985,6 +992,7 @@ function Detail({
     editable && !busy && (!after || actor.publish) && stage !== "publishing";
   const headingOpen = !shared && (!after || editingLive);
 
+  const skip = soldOut(f?.products[id]);
   const checking =
     stage === "todo" ||
     changed ||
@@ -992,8 +1000,26 @@ function Detail({
       !!oldUrl &&
       !!f &&
       shape(f.products[id].old) === shape([...base.paid, ...base.free]) &&
+      !job.oldCartSkipped &&
       !job.receipts?.some((r) => r.n === 1 && r.phase === "old"));
-  const blocked = !diag || !!diag.issues.length;
+  const part = f?.products[internalPart.id];
+  const managed =
+    part && row.free.some((g) => g.id === part.id) ? giftMode(part) : "other";
+  const offer =
+    !data.partError &&
+    managed === "prepare" &&
+    actor.publish &&
+    ["todo", "prepared"].includes(stage) &&
+    base.free.some((g) => g.id === internalPart.id) &&
+    kind !== "single" &&
+    checking;
+  const issues =
+    diag?.issues.filter(
+      (i) => !(offer || data.partError) || i !== setupMessage,
+    ) || [];
+  if (managed !== "other" && data.partError)
+    issues.push(internalPart.code + " · " + data.partError);
+  const blocked = !diag || !!issues.length;
   const originalIntact =
     !!f && shape(f.products[id].old) === shape([...base.paid, ...base.free]);
   const canEdit =
@@ -1005,7 +1031,11 @@ function Detail({
   const changeTarget =
     changed && kind === "single" && f?.ownership?.code !== target;
   const preventStart =
-    !f || invalid || (!originalIntact && changed) || (blocked && !changeTarget);
+    !f ||
+    invalid ||
+    (!!data.partError && managed !== "other") ||
+    (!originalIntact && changed) ||
+    (blocked && !changeTarget);
   const giftCodes = row.free
     .map((g) => products[g.id].code + " × " + g.q)
     .join("、");
@@ -1027,6 +1057,17 @@ function Detail({
   const receipts = job.receipts || [];
   const run = (intent: Intent, phase = "") => {
     const form = new FormData();
+    if (offer && (intent === "start" || intent === "enqueue")) {
+      if (
+        !window.confirm(
+          "确认将 " +
+            internalPart.code +
+            " 的原商品从草稿改为赠品专用？将隐藏商品页并限制单买，只在 Free 区显示 FREE。所有共用该配件的款式都会使用此状态。不会修改其他赠品。",
+        )
+      )
+        return;
+      form.set("preparePart", internalPart.id);
+    }
     if (intent === "start")
       for (const part of row.free) form.append("gift", part.id);
     for (const [k, v] of Object.entries({
@@ -1424,12 +1465,25 @@ function Detail({
           </p>
         )}
         {data.error && <div className="mg-warn">{data.error}</div>}
+        {offer && (
+          <div className="mg-warn">
+            {internalPart.code} ·
+            草稿配件。继续时将自动设为赠品专用，隐藏商品页、限制单买，仅显示
+            FREE。无需另建商品。
+          </div>
+        )}
+        {managed === "ready" && !data.partError && (
+          <p role="status" className="mg-check">
+            {internalPart.code} ·
+            商品状态已更新为赠品专用，现有库存共用。仅随主品赠送，不可单买。
+          </p>
+        )}
         {!job.queue &&
           !changeTarget &&
           diag &&
-          !!diag.issues.length &&
+          !!issues.length &&
           stage !== "publishing" && (
-            <div className="mg-warn">{diag.issues.join(" · ")}</div>
+            <div className="mg-warn">{issues.join(" · ")}</div>
           )}
         {["todo", "prepared"].includes(stage) &&
           diag?.checks.map((t) => (
@@ -1451,7 +1505,11 @@ function Detail({
                 <div>
                   <strong>
                     {original.code} ·{" "}
-                    {after ? "已启用，正在检查购物车" : "已加入队列"}
+                    {after
+                      ? skip
+                        ? "已启用，正在核对设置"
+                        : "已启用，正在检查购物车"
+                      : "已加入队列"}
                   </strong>
                   <p>
                     遇到限流会自动等待重试，可继续处理其他款式。结果会显示在页顶及站内通知。
@@ -1466,7 +1524,9 @@ function Detail({
                         : job.repair || blocked
                           ? "活动已启用 · 需要复查"
                           : stage === "done"
-                            ? "✓ 已完成 · 领取和拒赠检查通过"
+                            ? job.skippedCart
+                              ? "✓ 设置已完成 · 当时主品缺货，未实测购物车"
+                              : "✓ 已完成 · 领取和拒赠检查通过"
                             : "已启用 · 待检查购物车"}
                     </strong>
                     <div className="mg-row">
@@ -1525,9 +1585,11 @@ function Detail({
                         : ""}
 
                       {actor.publish
-                        ? checking && oldUrl && originalIntact
-                          ? "自动检查原购物车。旧设置保存后回来点启用。"
-                          : "核对通过后自动启用，并实测领取和拒赠。"
+                        ? skip
+                          ? "主品缺货，跳过购物车实测，仍会核对旧组合和新活动。"
+                          : checking && oldUrl && originalIntact
+                            ? "自动检查原购物车。旧设置保存后回来点启用。"
+                            : "核对通过后自动启用，并实测领取和拒赠。"
                         : "此步仅保存方案。"}
                     </p>
                   </div>
@@ -1562,7 +1624,9 @@ function Detail({
                       {button(
                         "enqueue",
                         "启用并加入队列",
-                        !actor.publish || !f,
+                        !actor.publish ||
+                          !f ||
+                          (!!data.partError && managed !== "other"),
                       )}
                     </div>
                   )}
@@ -1597,6 +1661,8 @@ function Detail({
               {id}。 本页只处理赠品。主品条码和库存由原 PK 功能另行交接。
             </p>
             {stage === "prepared" &&
+              !skip &&
+              !job.oldCartSkipped &&
               diag?.intact &&
               !receipts.some((r) => r.phase === "old") && (
                 <div className="mg-warn">

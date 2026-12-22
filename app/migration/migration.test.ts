@@ -258,7 +258,10 @@ describe("migration", () => {
     const f = before();
     setOwner(f, "1", "2");
     Object.assign(f.products[3], { status: "DRAFT", price: 0, qty: 1 });
-    expect(diagnosis(row, f, f.products).issues).toHaveLength(3);
+    expect(diagnosis(row, f, f.products).issues).toEqual([
+      expect.stringContaining("上架及单卖保护"),
+      expect.stringContaining("库存不足"),
+    ]);
   });
 });
 describe("isolated cart readback", () => {

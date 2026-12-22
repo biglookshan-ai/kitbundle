@@ -1,3 +1,4 @@
+import { checkPartAccess } from "../migration/gift-only.server";
 import { checkContents, scanContents } from "../migration/contents.server";
 import { useEffect } from "react";
 import { drainQueue } from "../migration/queue.server";
@@ -84,6 +85,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
           version: v.version,
           stage: v.job.stage,
           owner: v.job.owner,
+          skippedCart: v.job.skippedCart,
           queued: !!v.job.queue,
           cartPending: pendingCart(v.job),
           repair: v.job.repair && !pendingCart(v.job),
@@ -125,6 +127,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       current: current[id] || blank(),
       id,
       facts,
+      partError: facts ? await checkPartAccess(admin, facts, row) : "",
       error,
     },
     { headers: privateHeaders() },

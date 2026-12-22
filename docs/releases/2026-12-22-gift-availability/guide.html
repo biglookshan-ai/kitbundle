@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>KitBundle · 免费赠品转换操作指引</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#162f32;--muted:#53676b;--green:#10654e;--line:#dae5e2;--red:#b73825;--blue:#205998}
+body{margin:0;background:#f2f6f5;color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ol,ul{margin:0}a{color:inherit}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sheet{max-width:1020px;margin:auto;padding:0 26px 28px}
+header,footer,.brand,.actions,.start,.line,.title,.print,.alert,.scope{display:flex;align-items:center}
+header,footer,.start,.line{justify-content:space-between}
+header{padding:22px 1px 18px}.brand{gap:13px}.brand b{font-size:21px;letter-spacing:-.7px}.brand span{border-left:1px solid #bdceca;padding-left:13px;font-size:12px;letter-spacing:1.4px;color:var(--muted);font-weight:650}
+.print{cursor:pointer;gap:7px;color:var(--muted);font:inherit;font-weight:550;font-size:13px;background:transparent;padding:7px 12px;border:1px solid #ccd9d5;border-radius:8px}.print:hover{background:white}
+.start{position:relative;isolation:isolate;overflow:hidden;padding:30px 32px;border-radius:18px;background:linear-gradient(110deg,#103636,#125b4c);color:white;gap:18px}
+.start:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(90deg,#ffffff0c 1px,transparent 1px);background-size:28px 28px;mask-image:linear-gradient(90deg,transparent,#000);z-index:-1}
+h1{font-size:clamp(25px,3.1vw,34px);letter-spacing:.02em;line-height:1.32;font-weight:730}
+.start p{color:#d1ece3;margin-top:7px}.actions{gap:6px;flex-direction:column;flex:none}
+.actions a{display:flex;align-items:center;gap:14px;text-decoration:none;color:#103d34;background:#bef4d9;border-radius:9px;font-weight:700;font-size:15px;padding:12px 19px}.actions a:hover{background:#defbee}.actions small{font-size:12px;color:#d1ece3}
+.scope{font-size:14px;gap:9px;color:#754119;background:#fff4df;border:1px solid #f0debd;border-radius:10px;padding:11px 16px;margin:12px 0 0}
+section{margin-top:25px}.title{gap:10px;margin-bottom:11px}
+h2{font-size:20px;line-height:1.5;letter-spacing:.01em}.num{font:700 13px/25px Arial;text-align:center;background:#d9ede5;color:var(--green);width:33px;border-radius:6px}
+.panel{border:1px solid var(--line);background:white;border-radius:14px;overflow:hidden}
+.pre{display:grid;grid-template-columns:1fr 1fr;gap:10px 26px;padding:18px 21px;list-style:none}
+.pre li{display:flex;align-items:flex-start;gap:9px}
+.pre li:before{content:"✓";font-weight:bold;color:var(--green);font-size:14px}
+strong{font-weight:680}em{font-style:normal;font-weight:700;color:var(--red)}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.lane{--accent:var(--green);--tint:#e7f5ee;display:flex;flex-direction:column}
+.lane:nth-child(2){--accent:var(--blue);--tint:#ebf3fd}
+.line{background:var(--tint);color:var(--accent);padding:14px 20px;gap:6px}.line span{font-weight:650;letter-spacing:.04em;font-size:13px;white-space:nowrap}
+h3{font-size:18px;line-height:1.45}
+ol{list-style:none;counter-reset:step;padding:17px 20px 14px;display:grid;gap:10px}
+ol li{counter-increment:step;position:relative;padding-left:30px}
+ol li:before{content:counter(step);background:var(--tint);color:var(--accent);border-radius:50%;width:21px;text-align:center;font:700 13px/21px Arial;position:absolute;top:2px;left:0}
+.key{color:var(--accent);font-weight:680}
+.note{margin:auto 20px 0;border-top:1px solid var(--line);padding:12px 0 15px;color:var(--muted);font-size:14px}
+.note b{color:var(--accent)}.sub{font-size:14px;color:var(--muted);margin:10px 1px 0}
+.result{display:grid;grid-template-columns:1.05fr 1fr}.result>div{padding:18px 21px}.result>div+div{border-left:1px solid var(--line)}
+.result h3{font-size:16px;margin-bottom:10px}.result h3 small{font-weight:500;font-size:13px;color:var(--muted);margin-left:4px}
+.states{list-style:none;padding:0;display:grid;gap:9px;font-size:14px}
+.states li{display:grid;grid-template-columns:max-content 1fr;gap:10px;align-items:baseline}
+.tag{display:inline-block;font-size:12px;line-height:1.85;border-radius:5px;min-width:82px;text-align:center;padding:0 6px;font-weight:650;background:#edf1f3;color:var(--muted)}
+.ok{color:var(--green);background:#e4f5eb}.wait{color:#865218;background:#fff1d8}.fix{background:#fdece7;color:var(--red)}
+.copy{font-size:14px}.sample{padding:9px 12px;border-radius:7px;background:#f3f7f6;margin:10px 0;line-height:1.6;font-size:14px}.sample span{display:inline-block;color:var(--muted);font-size:12px;margin-right:12px}
+.verify{padding:13px 19px;background:#f6faf9;border-top:1px solid var(--line);font-size:14px}
+.alert{align-items:flex-start;gap:10px;padding:16px 18px;background:#fff4ef;border-radius:11px;margin-top:17px;font-size:14px;color:#71382a;border:1px solid #f2dbd1}
+.alert svg{margin-top:3px}.alert b{color:#a83220}
+footer{font-size:13px;color:var(--muted);padding:17px 2px 0;gap:12px;flex-wrap:wrap}footer a{color:var(--green);font-weight:650;text-underline-offset:3px}
+.printurl{display:none}
+@media screen and (max-width:790px){
+.sheet{padding:0 16px 20px}header{padding:14px 0}.start{padding:23px;flex-direction:column;align-items:flex-start}.actions{align-items:flex-start}.actions small{padding-left:2px}.scope{align-items:flex-start}.scope svg{margin-top:3px}
+.columns,.pre,.result{grid-template-columns:1fr}.result>div+div{border:0;border-top:1px solid var(--line)}section{margin-top:21px}.pre{gap:9px}
+}
+@media screen and (max-width:485px){
+body{font-size:14px}.sheet{padding:0 12px 18px}.brand{gap:8px}.brand b{font-size:18px}.brand span{font-size:10px;letter-spacing:.6px;padding-left:8px}.print{font-size:12px;padding:6px 8px;gap:4px}.print svg{width:15px}.start{padding:19px 16px;border-radius:13px;gap:14px}.start p{font-size:13px}.actions{width:100%;align-items:center}.actions a{width:100%;justify-content:center;padding:10px}.scope{padding:10px 12px;font-size:13px}h2{font-size:18px}h3{font-size:16px}.line{padding:12px 15px}.line span{font-size:12px}.pre,ol,.result>div,.verify,.alert{padding:14px}.note{margin:0 14px auto;margin-top:auto;margin-bottom:0}.states li{gap:7px}.tag{min-width:74px;font-size:11px}.sample{font-size:13px;padding:9px}.result h3 small{display:block;margin:2px 0}.alert,footer{font-size:13px}.columns{gap:11px}
+}
+@page{size:A4;margin:11mm 12mm}
+@media print{
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font:10pt/1.5 "PingFang SC","Microsoft YaHei",sans-serif}.sheet{padding:0;max-width:none}header{padding:0 0 9px}.print,footer a,.actions small{display:none}.brand b{font-size:18px}.start{background:#e7f5ee;color:#103636;border-radius:10px;padding:14px 17px}.start p{color:#285445;margin-top:3px}.actions a{font-size:12px;padding:7px 12px}h1{font-size:22px}.scope{font-size:12px;margin-top:7px;padding:7px 11px}section{margin-top:13px}.title{margin-bottom:6px}h2{font-size:16px}h3,.result h3{font-size:14px}.pre,.result>div,ol{padding:10px 12px;gap:6px 14px}.line{padding:8px 12px}.line span,.result h3 small{font-size:11px}.note{padding:7px 0 9px;margin:auto 12px 0}.columns{gap:10px}.note,.sub,.copy,.sample,.states,.verify,.alert{font-size:12px}.sub,.sample{margin-top:6px}.sample{margin-bottom:6px;padding:5px 9px}.states{gap:6px}.tag{font-size:10px;min-width:68px}.result h3{margin-bottom:5px}.verify,.alert{padding:9px 12px}.alert{margin-top:10px}footer{padding-top:10px;font-size:10px}.printurl{display:inline}.panel,.alert{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+<header><div class="brand"><b>KitBundle</b><span>CINEGEARPRO</span></div><button type="button" class="print" onclick="window.print()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg>打印指引</button></header>
+<main>
+<div class="start">
+<div><h1>免费赠品转换操作指引</h1><p>先处理「保留 PK」，再处理「保留原有 Barcode」。</p></div>
+<div class="actions"><a href="https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration" target="_blank" rel="noopener">打开赠品转换后台 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></svg></a><small>使用公司飞书账号登录</small></div>
+</div>
+<div class="scope"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></svg><div><strong>跳过「PK 转 Barcode」。</strong> 本次不修改任何主品的 PK Code、Barcode 或 SKU。</div></div>
+<section>
+<div class="title"><span class="num">01</span><h2>选中款式，核对改前和改后</h2></div>
+<ul class="panel pre">
+<li><div>核对商品名、型号和编号。同一链接有多个选项时，<strong>逐款确认是否参加赠送</strong>。</div></li>
+<li><div>对照全部组件，检查红色<em>赠品</em>的条码和数量。系统识别有误才点「调整赠品」。</div></li>
+<li><div>看前台和购物车预览。领取时赠品应为 <em>FREE</em>，改前改后预计差额应为 <strong>£0.00</strong>。</div></li>
+<li><div>核对「装箱清单」预览。赠品标题沿用默认的 <strong lang="en">Free gifts with purchase</strong>。</div></li>
+</ul>
+</section>
+<section>
+<div class="title"><span class="num">02</span><h2>按当前分类操作，只做对应的一栏</h2></div>
+<div class="columns">
+<article class="lane panel">
+<div class="line"><h3>保留 PK</h3><span>第一批</span></div>
+<ol>
+<li>点<span class="key">「去旧设置修改」</span>。若提示将 538797 设为赠品专用，核对后确认。进入 Bundles.app 核对 PK。</li>
+<li><strong>只移出红色标注的赠品</strong>，保留其他组件、数量和原 PK，保存旧设置。</li>
+<li>立即返回 KitBundle，点<span class="key">「启用并加入队列」</span>。</li>
+</ol>
+<div class="note"><b>例 · PK3136</b>　只移出镜头箱 <em>534593 × 1</em>。遇到授权、库存或保护提示，先保留旧设置并上报。</div>
+</article>
+<article class="lane panel">
+<div class="line"><h3>保留原有 Barcode</h3><span>第二批</span></div>
+<ol>
+<li>确认这款商品原来如何送配件，包括是否由仓库在包装外单独加送。</li>
+<li><strong>确认原赠送已停止</strong>，保留主品条码、赠品的独立销售和原有零售组合。</li>
+<li>返回 KitBundle，点<span class="key">「已停止原赠送，启用并加入队列」</span>。</li>
+</ol>
+<div class="note"><b>无法确认旧赠送方式时</b>，先暂停这一款并记录。不要直接点击启用，以免重复赠送。</div>
+</article>
+</div>
+<p class="sub">加入队列后可继续下一款。同页赠品和数量相同的款式会逐款检查，通过后共用一条活动，无需重复建活动。</p>
+</section>
+<section>
+<div class="title"><span class="num">03</span><h2>查看结果，分别核对活动和装箱清单</h2></div>
+<div class="panel">
+<div class="result">
+<div><h3>活动状态</h3>
+<ul class="states">
+<li><span class="tag">队列中</span><span>继续下一款，稍后看页顶结果。</span></li>
+<li><span class="tag ok">已完成</span><span>领取和拒赠已实测。同页逐款看进度。</span></li>
+<li><span class="tag ok">设置完成</span><span>主品缺货，未实测。补货后可点「重新检查」。</span></li>
+<li><span class="tag wait">购物车待复查</span><span>稍后点「重新检查」，不要重建活动。</span></li>
+<li><span class="tag fix">需要复查</span><span>按提示核对，无法处理就记录上报。</span></li>
+</ul></div>
+<div><h3>装箱清单 <small lang="en">Package Contents</small></h3>
+<p class="copy">已标 <em>Free</em> 的保留原文。检查通过后，系统自动补标记或整行赠品。共用一份清单时，等相关款式全部通过再更新。</p>
+<div class="sample"><div><span>原文</span>1x Hard Case (534593)</div><div><span>补后</span>1x Hard Case (534593) <em>(Free)</em></div></div>
+<p class="copy"><strong>显示「需核对」</strong>时，点「商品描述」对照参考清单。确认后修改并保存，返回点「刷新当前款」。已有的赠品不要重复添加。</p>
+</div>
+</div>
+<div class="verify"><strong>每组抽查有货款式</strong>　点「检查前台」，确认赠品、数量与清单。538797 只显示 FREE，不显示价格或链接。领取时总价不变，选「No thanks」只加主品。无需下单。</div>
+</div>
+</section>
+<div class="alert"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.3 4a2 2 0 0 1 3.4 0l8.2 14a2 2 0 0 1-1.7 3H3.8a2 2 0 0 1-1.7-3Z M12 9v4m0 4h.01"/></svg><div><b>遇到疑问，暂停这一款。</b> 组件对不上、价格变化、赠品或链接不明、需要改码、反复检查失败时，记录<strong>产品编号、商品链接、问题说明和截图</strong>。如果已移出旧赠品却未成功启用，请立即通知负责人。</div></div>
+</main>
+<footer><span>CINEGEARPRO　/　KitBundle 赠品转换</span><a href="https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration" target="_blank" rel="noopener">打开转换后台 ↗</a><span class="printurl">飞书登录　kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration</span></footer>
+</div>
+</body>
+</html>

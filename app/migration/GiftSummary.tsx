@@ -91,7 +91,9 @@ export function GiftSummary({
           </a>
           <span>{name}</span>
           <span className="mg-price">
-            {gift && !old ? (
+            {gift && info.price === 0 ? (
+              "仅随主品赠送"
+            ) : gift && !old ? (
               <s>{money(info.price * p.q)}</s>
             ) : (
               "单价 " + money(info.price)
@@ -156,7 +158,7 @@ export function GiftSummary({
                     <img src={facts.products[g.id].image} alt="" />
                   )}
                   <span>
-                    {g.q} × {products[g.id].title}
+                    {g.q} × {products[g.id].title.replace(/^[#\s]+/, "")}
                   </span>
                   <b>FREE</b>
                 </div>
@@ -213,7 +215,13 @@ export function GiftSummary({
               <div key={g.id} className="mg-gift-amount">
                 {products[g.id].code} × {count * g.q}
                 <b>
-                  <s>{money(price(g.id) * g.q * count)}</s> FREE · £0.00
+                  {price(g.id) === 0 ? (
+                    "FREE"
+                  ) : (
+                    <>
+                      <s>{money(price(g.id) * g.q * count)}</s> FREE · £0.00
+                    </>
+                  )}
                 </b>
               </div>
             ))}

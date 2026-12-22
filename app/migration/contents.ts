@@ -297,11 +297,9 @@ export function planContents(
           g.q +
           "x " +
           escape(title) +
-          ' <a href="' +
-          href +
-          '">(' +
-          code +
-          ")</a>" +
+          (p.price === 0
+            ? " (" + code + ")"
+            : ' <a href="' + href + '">(' + code + ")</a>") +
           label,
       );
       return { code, before: "", after: generated, kind: "missing" };
