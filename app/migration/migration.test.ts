@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { canAccess, pageForPath, type WorkspaceActor } from "../team/policy";
 import {
   withGifts,
+  pendingCart,
   blank,
   difference,
   legacyLink,
@@ -16,7 +17,13 @@ import {
   type Row,
 } from "./model";
 import { makeCampaign, rows, products, scanCatalog } from "./catalog.server";
-import { compareCart, cartCheck, refusal } from "./cart.server";
+import {
+  compareCart,
+  cartCheck,
+  refusal,
+  cartLane,
+  CartUnavailable,
+} from "./cart.server";
 import { ensureOwner, requireClean } from "./workflow.server";
 vi.mock("../models/gift-campaign.server", () => ({
   saveCampaign: vi.fn(),
@@ -312,89 +319,198 @@ describe("isolated cart readback", () => {
       }).lines[0].role,
     ).toBe("No thanks");
   });
-  it("cleans up even on a price mismatch and checks the empty cart", async () => {
-    const calls: string[] = [];
-    const transport: typeof fetch = async (url) => {
-      calls.push(new URL(String(url)).pathname);
-      return Response.json(
-        calls.length === 3
-          ? { ...cart, total_price: 3000 }
-          : { currency: "GBP", items: [] },
-      );
-    };
-    await expect(cartCheck(row, before(), "yes", 2, transport)).rejects.toThrow(
-      "总额",
-    );
-    expect(calls).toEqual([
-      "/cart.js",
-      "/cart/add.js",
-      "/cart.js",
-      "/cart/clear.js",
-      "/cart.js",
-    ]);
-  });
 });
-
-describe("storefront cart cookies", () => {
-  it.each(["raw", "getSetCookie"])(
-    "keeps isolated cart cookies with %s headers",
-    async (method) => {
-      const calls: string[] = [];
-      const cookie = [
-        "cart=test=key; Path=/; HttpOnly",
-        "region=GB; Expires=Wed, 21 Oct 2037 07:28:00 GMT",
-      ];
-      const transport: typeof fetch = async (_, init) => {
-        calls.push(new Headers(init?.headers).get("Cookie") || "");
-        const lines =
-          calls.length === 3
-            ? [
+describe("Storefront API migration carts", () => {
+  const fresh = () =>
+    Response.json({
+      data: {
+        cartCreate: {
+          cart: {
+            id: "test-secret",
+            totalQuantity: 1,
+            cost: { totalAmount: { amount: "10.00", currencyCode: "GBP" } },
+            lines: {
+              pageInfo: { hasNextPage: false },
+              nodes: [
                 {
-                  variant_id: 1,
+                  id: "line",
                   quantity: 1,
-                  final_line_price: 1000,
-                  product_title: "lens",
+                  attributes: [],
+                  merchandise: {
+                    id: "gid://shopify/ProductVariant/1",
+                    product: { title: "Kit" },
+                  },
+                  cost: {
+                    totalAmount: { amount: "10.0", currencyCode: "GBP" },
+                  },
                 },
-              ]
-            : [];
-        return {
-          ok: true,
-          status: 200,
-          headers:
-            method === "raw"
-              ? {
-                  raw: () =>
-                    calls.length === 2 ? { "set-cookie": cookie } : {},
-                }
-              : { getSetCookie: () => (calls.length === 2 ? cookie : []) },
-          json: async () => ({
-            items: lines,
-            currency: "GBP",
-            total_price: 1000,
-          }),
-        } as unknown as Response;
+              ],
+            },
+          },
+          warnings: [],
+          userErrors: [],
+        },
+      },
+    });
+  const removed = (quantity = 0) =>
+    Response.json({
+      data: {
+        cartLinesRemove: {
+          cart: { totalQuantity: quantity, lines: { nodes: [] } },
+          userErrors: [],
+        },
+      },
+    });
+  it("validates the cart and clears the specific line without cookies or persisted keys", async () => {
+    const requests: RequestInit[] = [];
+    const receipt = await cartCheck(
+      row,
+      before(),
+      "old",
+      1,
+      async (_, init) => {
+        requests.push(init!);
+        return requests.length === 1 ? fresh() : removed();
+      },
+      cartLane(0),
+    );
+    expect(receipt.total).toBe(1000);
+    expect(JSON.stringify(receipt)).not.toContain("test-secret");
+    expect(requests).toHaveLength(2);
+    expect(new Headers(requests[0].headers).has("cookie")).toBe(false);
+    expect(JSON.parse(String(requests[1].body)).variables).toEqual({
+      id: "test-secret",
+      lineIds: ["line"],
+    });
+  });
+  it("respects Retry-After and retries only cleanup on 429, never adding twice", async () => {
+    vi.useFakeTimers();
+    try {
+      const times: number[] = [];
+      const t = Date.now();
+      const transport: typeof fetch = async () => {
+        times.push(Date.now() - t);
+        return times.length === 1
+          ? fresh()
+          : times.length === 2
+            ? new Response(null, {
+                status: 429,
+                headers: { "Retry-After": "8" },
+              })
+            : removed();
       };
-      expect((await cartCheck(row, before(), "old", 1, transport)).total).toBe(
-        1000,
+      const check = cartCheck(
+        row,
+        before(),
+        "old",
+        1,
+        transport,
+        cartLane(1000),
       );
-      expect(calls).toEqual([
-        "",
-        "",
-        "cart=test=key; region=GB",
-        "cart=test=key; region=GB",
-        "cart=test=key; region=GB",
-      ]);
-    },
-  );
-  it("explains a failed read without exposing an internal error", async () => {
+      await vi.runAllTimersAsync();
+      expect((await check).total).toBe(1000);
+      expect(times).toEqual([0, 1000, 9000]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("shares pacing across concurrent checks and retries GraphQL throttling", async () => {
+    vi.useFakeTimers();
+    try {
+      const times: number[] = [];
+      const t = Date.now(),
+        lane = cartLane(1000);
+      const transport: typeof fetch = async (_, init) => {
+        times.push(Date.now() - t);
+        return times.length === 1
+          ? Response.json({ errors: [{ extensions: { code: "THROTTLED" } }] })
+          : String(init?.body).includes("cartCreate")
+            ? fresh()
+            : removed();
+      };
+      const checks = [1, 2].map(() =>
+        cartCheck(row, before(), "old", 1, transport, lane),
+      );
+      await vi.runAllTimersAsync();
+      expect(await Promise.all(checks)).toHaveLength(2);
+      expect(times).toEqual([0, 5000, 6000, 7000, 8000]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("does not retry an uncertain cart creation, leak a key or claim success on failed cleanup", async () => {
+    const transport = vi.fn(async () => {
+      throw Error("test-secret");
+    });
     await expect(
-      cartCheck(row, before(), "old", 1, async () => {
-        throw Error("private error");
-      }),
-    ).rejects.toThrow("读取购物车时连接店铺失败");
+      cartCheck(row, before(), "old", 1, transport, cartLane(0)),
+    ).rejects.toThrow("连接购物车");
+    expect(transport).toHaveBeenCalledTimes(1);
+    let calls = 0;
+    await expect(
+      cartCheck(
+        row,
+        before(),
+        "old",
+        1,
+        async () => (++calls === 1 ? fresh() : removed(1)),
+        cartLane(0),
+      ),
+    ).rejects.toThrow(CartUnavailable);
+    expect(calls).toBe(2);
+  });
+  it("does not suppress a genuine price error if cleanup also fails", async () => {
+    const f = before();
+    f.products["1"].price = 501;
+    let calls = 0;
+    await expect(
+      cartCheck(
+        row,
+        f,
+        "old",
+        1,
+        async () => (++calls === 1 ? fresh() : removed(1)),
+        cartLane(0),
+      ),
+    ).rejects.toThrow(/总额.*清空/);
+    expect(calls).toBe(2);
+  });
+  it("recognizes earlier throttling without ignoring manual repairs or mismatches", () => {
+    for (const lastError of [
+      "购物车或活动复查未通过。读取购物车失败（429），请重试。",
+      "独立测试车未确认清空，不能计为通过",
+    ]) {
+      expect(pendingCart({ stage: "active", repair: true, lastError })).toBe(
+        true,
+      );
+      expect(
+        pendingCart({
+          stage: "active",
+          repair: true,
+          lastError,
+          cartPending: false,
+        }),
+      ).toBe(false);
+    }
+    expect(
+      pendingCart({ stage: "active", repair: true, lastError: "总额错误" }),
+    ).toBe(false);
+  });
+  it("stops a sustained limit instead of retrying indefinitely", async () => {
+    vi.useFakeTimers();
+    try {
+      const transport = vi.fn(async () => new Response(null, { status: 429 }));
+      const check = expect(
+        cartCheck(row, before(), "yes", 1, transport, cartLane(0)),
+      ).rejects.toThrow(CartUnavailable);
+      await vi.runAllTimersAsync();
+      await check;
+      expect(transport).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
-
 describe("PK gift selection and exact handoff", () => {
   const kit = rows.find((r) => products[r.id].code === "PK3130")!;
   it("defaults to the case and only moves selected original lines", () => {

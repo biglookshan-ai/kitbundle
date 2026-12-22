@@ -1,5 +1,5 @@
-import { campaignFor, type Facts, type Row, type Receipt } from "./model";
-const origin = "https://www.cinegearpro.co.uk";
+import { shop, campaignFor, type Facts, type Row, type Receipt } from "./model";
+
 const declined = "_KitBundle gift selection";
 export const refusal = "Customer selected No thanks for optional free gifts.";
 type Line = {
@@ -73,64 +73,164 @@ export function compareCart(
     })),
   };
 }
-// remix-serve uses Web Fetch headers when singleFetch is off. Read each
-// cookie separately: Expires may itself contain commas.
-function responseCookies(headers: Headers) {
-  const h = headers as Headers & { raw?: () => Record<string, string[]> };
-  if (typeof h.getSetCookie === "function") return h.getSetCookie();
-  if (typeof h.raw === "function") return h.raw()["set-cookie"] ?? [];
-  if (!h.has("set-cookie")) return [];
-  throw Error("无法读取独立购物车会话，请联系管理员。");
+
+// Anonymous GB carts. The cart key stays in this call only. Never persist
+// the Shopify response, a cart URL, cookies or a buyer identity.
+const create = `mutation CheckGiftCart($lines: [CartLineInput!]!) @inContext(country: GB) {
+  cartCreate(input: {lines: $lines, buyerIdentity: {countryCode: GB}}) {
+    cart {
+      id
+      totalQuantity
+      cost { totalAmount { amount currencyCode } }
+      lines(first: 20) {
+        pageInfo { hasNextPage }
+        nodes {
+          id quantity
+          attributes { key value }
+          merchandise { ... on ProductVariant {id product {title}} }
+          cost { totalAmount { amount currencyCode } }
+        }
+      }
+    }
+    userErrors { code }
+    warnings { code }
+  }
 }
-// Never forward the staff browser's cookies, session or token.
+`;
+const remove = `mutation EmptyGiftCart($id: ID!, $lineIds: [ID!]!) @inContext(country: GB) {
+  cartLinesRemove(cartId:$id, lineIds:$lineIds) {
+    cart { totalQuantity lines(first: 1) { nodes { id } } }
+    userErrors { code }
+  }
+}
+`;
+type Money = { amount: string; currencyCode: string };
+type NodeLine = {
+  id: string;
+  quantity: number;
+  merchandise: { id: string; product: { title: string } };
+  attributes: { key: string; value: string }[];
+  cost: { totalAmount: Money };
+};
+type Snapshot = {
+  id: string;
+  totalQuantity: number;
+  cost: { totalAmount: Money };
+  lines: { pageInfo: { hasNextPage: boolean }; nodes: NodeLine[] };
+};
+type Result = {
+  cart?: Snapshot | null;
+  userErrors: { code: string }[];
+  warnings?: { code: string }[];
+};
+type Envelope = {
+  data?: { cartCreate?: Result; cartLinesRemove?: Result };
+  errors?: { extensions?: { code?: string } }[];
+};
+
+export class CartUnavailable extends Error {}
+function pennies(m: Money) {
+  const amount = String(m.amount);
+  if (m.currencyCode !== "GBP" || !/^\d+(?:\.\d{1,2}0*)?$/.test(amount))
+    throw Error("购物车金额格式或币种不符");
+  const value = Math.round(Number(amount) * 100);
+  if (!Number.isSafeInteger(value)) throw Error("购物车金额异常");
+  return value;
+}
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+export function cartLane(interval = 1200) {
+  let next = 0,
+    tail = Promise.resolve();
+  return {
+    pause(ms: number) {
+      next = Math.max(next, Date.now() + ms);
+    },
+    async request<T>(deadline: number, fn: () => Promise<T>) {
+      const prior = tail;
+      let release!: () => void;
+      tail = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        await prior;
+        if (Math.max(next, Date.now()) > deadline)
+          throw new CartUnavailable("购物车正在限流，请稍后复查。");
+        if (next > Date.now()) await sleep(next - Date.now());
+        next = Date.now() + interval;
+        return await fn();
+      } finally {
+        release();
+      }
+    },
+  };
+}
+const sharedLane = cartLane();
+function retryDelay(header: string | null, attempt: number) {
+  const value = header?.trim();
+  const ms = !value
+    ? 0
+    : /^\d+$/.test(value)
+      ? Number(value) * 1000
+      : Date.parse(value) - Date.now();
+  return Math.max(Number.isFinite(ms) ? ms : 0, attempt === 0 ? 5000 : 30000);
+}
+
 export async function cartCheck(
   row: Row,
   f: Facts,
   phase: Receipt["phase"],
   n: number,
   transport = fetch,
+  lane = sharedLane,
 ) {
-  const jar = new Map<string, string>();
-  async function call(path: string, data?: unknown) {
-    const step =
-      path === "/cart/add.js"
-        ? "加入购物车"
-        : path === "/cart/clear.js"
-          ? "清空购物车"
-          : "读取购物车";
-    const resp = await transport(origin + path, {
-      redirect: "error",
-      signal: AbortSignal.timeout(12000),
-      method: data ? "POST" : "GET",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Origin: origin,
-        Cookie: [...jar].map(([k, v]) => k + "=" + v).join("; "),
-      },
-      body: data ? JSON.stringify(data) : undefined,
-    }).catch(() => {
-      throw Error(step + "时连接店铺失败，请重试。");
-    });
-    for (const line of responseCookies(resp.headers)) {
-      const pair = line.split(";")[0],
-        i = pair.indexOf("=");
-      if (i > 0) jar.set(pair.slice(0, i), pair.slice(i + 1));
+  const deadline = Date.now() + (phase === "old" ? 18000 : 110000);
+  async function call(query: string, variables: object) {
+    const cleanup = query === remove;
+    const until = cleanup ? Math.max(deadline, Date.now() + 75000) : deadline;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const result = await lane.request(until, async () => {
+        const response = await transport(
+          "https://" + shop + "/api/2026-10/graphql.json",
+          {
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(15000),
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify({ query, variables }),
+          },
+        ).catch(() => {
+          throw new CartUnavailable("连接购物车超时，请稍后复查。");
+        });
+        const body: Envelope | null = await response.json().catch(() => null);
+        const data = cleanup
+          ? body?.data?.cartLinesRemove
+          : body?.data?.cartCreate;
+        // Do not replay a create on an ambiguous timeout or partial success.
+        if (
+          !data?.cart &&
+          (response.status === 429 ||
+            body?.errors?.some((e) => e.extensions?.code === "THROTTLED"))
+        ) {
+          lane.pause(retryDelay(response.headers.get("retry-after"), attempt));
+          return null;
+        }
+        if (!data)
+          throw new CartUnavailable(
+            "购物车暂时无法读取（" + response.status + "），请稍后复查。",
+          );
+        return { data, incomplete: !response.ok || !!body?.errors?.length };
+      });
+      if (result) return result;
     }
-    if (!resp.ok)
-      throw Error(
-        resp.status === 422
-          ? "无法加入购物车，请核对所选数量和可售库存。"
-          : step + "失败（" + resp.status + "），请重试。",
-      );
-    const dataOut = await resp.json().catch(() => null);
-    if (!Array.isArray(dataOut?.items))
-      throw Error(step + "未收到商品明细，请重试。");
-    return dataOut as Cart;
+    throw new CartUnavailable(
+      "购物车暂时限流，自动重试后仍未完成。请稍后复查。",
+    );
   }
-  const first = await call("/cart.js");
-  if (first.currency !== "GBP" || first.items.length)
-    throw Error("测试车非空或货币不是英镑");
   const items = [
     {
       id: row.id,
@@ -150,21 +250,73 @@ export async function cartCheck(
         }))
       : []),
   ];
+  const { data, incomplete } = await call(create, {
+    lines: items.map((i) => ({
+      merchandiseId: "gid://shopify/ProductVariant/" + i.id,
+      quantity: i.quantity,
+      attributes: Object.entries(i.properties).map(([key, value]) => ({
+        key,
+        value,
+      })),
+    })),
+  });
+  const cart = data.cart;
+  const lines = cart?.lines?.nodes || [];
+  let receipt: Receipt | undefined;
+  let problem: unknown;
   try {
-    await call("/cart/add.js", { items });
-    const current = await call("/cart.js");
-    if (!current.items.length)
-      throw Error("未读到刚加入的商品，请重试独立购物车检查。");
-    return compareCart(row, f, phase, n, current);
-  } finally {
-    let empty = false;
-    for (let i = 0; i < 2 && !empty; i++)
-      try {
-        await call("/cart/clear.js", {});
-        empty = (await call("/cart.js")).items.length === 0;
-      } catch {
-        /* retry only cleanup */
-      }
-    if (!empty) throw Error("独立测试车未确认清空，不能计为通过");
+    if (data.userErrors?.length || data.warnings?.length)
+      throw Error("商品未按计划加入购物车，请核对款式、库存与数量。");
+    if (
+      incomplete ||
+      !cart?.id ||
+      !lines.length ||
+      cart.lines.pageInfo.hasNextPage
+    )
+      throw new CartUnavailable("测试购物车未返回完整明细，请稍后复查。");
+    if (cart.totalQuantity !== items.reduce((sum, l) => sum + l.quantity, 0))
+      throw Error("购物车商品总件数不符合预期。");
+    receipt = compareCart(row, f, phase, n, {
+      currency: cart.cost.totalAmount.currencyCode,
+      total_price: pennies(cart.cost.totalAmount),
+      items: lines.map((l) => ({
+        variant_id: Number(l.merchandise.id.split("/").pop()),
+        quantity: l.quantity,
+        final_line_price: pennies(l.cost.totalAmount),
+        product_title: l.merchandise.product.title,
+        properties: Object.fromEntries(
+          l.attributes.map((a) => [a.key, a.value]),
+        ),
+      })),
+    });
+  } catch (e) {
+    problem = e;
   }
+  if (cart && (lines.length || cart.totalQuantity)) {
+    let empty = false;
+    try {
+      if (cart.id && lines.length) {
+        const cleared = await call(remove, {
+          id: cart.id,
+          lineIds: lines.map((l) => l.id),
+        });
+        empty =
+          !cleared.incomplete &&
+          !cleared.data.userErrors?.length &&
+          cleared.data.cart?.totalQuantity === 0 &&
+          cleared.data.cart.lines?.nodes?.length === 0;
+      }
+    } catch {
+      /* No cart keys in errors or history. */
+    }
+    if (!empty) {
+      const reason = "未确认独立测试车已清空，本次不计通过。";
+      if (problem instanceof Error && !(problem instanceof CartUnavailable))
+        throw Error(problem.message + " " + reason);
+      throw new CartUnavailable(reason);
+    }
+  }
+  if (problem) throw problem;
+  if (!receipt) throw new CartUnavailable("缺少购物车回执。");
+  return { ...receipt, source: "storefront" as const };
 }

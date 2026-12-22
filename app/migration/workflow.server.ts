@@ -29,7 +29,7 @@ import {
   type Facts,
 } from "./model";
 import { rows, products, inspect, makeCampaign } from "./catalog.server";
-import { cartCheck } from "./cart.server";
+import { cartCheck, CartUnavailable } from "./cart.server";
 
 const moduleName = "migration";
 const target = (id: string) => "/app/migration?variant=" + id;
@@ -194,6 +194,8 @@ export async function operate({
     if (intent === "repair" && ["active", "done"].includes(job.stage)) {
       job.stage = "active";
       job.repair = true;
+      job.cartPending = false;
+      delete job.lastError;
       delete job.result;
       job.receipts = job.receipts?.filter((r) => r.phase === "old");
       return write("succeeded", "待修复，现有活动仍在运行。");
@@ -218,6 +220,7 @@ export async function operate({
       )
         throw Error("方案已变化，请刷新并核对预览。");
       job.owner ??= actorRef;
+      delete job.cartPending;
       job.queue = { key: randomUUID(), at: new Date().toISOString() };
       delete job.lastError;
       delete job.result;
@@ -421,9 +424,12 @@ export async function operate({
         requireClean(row, job, await inspect(admin, row), true);
         job.lastError = undefined;
         job.repair = false;
+        delete job.cartPending;
       } catch (e) {
-        job.repair = true;
-        job.lastError = "购物车或活动复查未通过。" + friendly(e);
+        job.cartPending = e instanceof CartUnavailable;
+        job.repair = !job.cartPending;
+        job.lastError =
+          (job.cartPending ? "" : "购物车或活动复查未通过。") + friendly(e);
         await write("failed", job.lastError);
         throw Error(job.lastError);
       }

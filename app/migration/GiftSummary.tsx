@@ -119,7 +119,11 @@ export function GiftSummary({
   const newUnit = price(row.id);
   const old = job.receipts?.find((r) => r.phase === "old" && r.n === count);
   const next =
-    active && !job.queue && !job.repair && oldUnit === newUnit
+    active &&
+    !job.queue &&
+    !job.repair &&
+    !job.cartPending &&
+    oldUnit === newUnit
       ? job.receipts?.find(
           (r) => r.phase === (decline ? "no" : "yes") && r.n === count,
         )
@@ -177,7 +181,11 @@ export function GiftSummary({
             购物车{" "}
             <em>
               {receipt
-                ? (demo ? "模拟" : "实测") +
+                ? (demo
+                    ? "模拟"
+                    : receipt.source === "storefront"
+                      ? "独立车实测"
+                      : "实测") +
                   " · " +
                   receipt.at.slice(0, 16).replace("T", " ") +
                   " UTC"

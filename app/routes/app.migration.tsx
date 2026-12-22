@@ -33,6 +33,7 @@ import {
 } from "../migration/workflow.server";
 import {
   withGifts,
+  pendingCart,
   blank,
   shop,
   type Person,
@@ -76,7 +77,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
           stage: v.job.stage,
           owner: v.job.owner,
           queued: !!v.job.queue,
-          repair: v.job.repair,
+          cartPending: pendingCart(v.job),
+          repair: v.job.repair && !pendingCart(v.job),
           result: v.job.result,
           campaign: v.job.campaign,
           selectedGifts: v.job.selectedGifts,

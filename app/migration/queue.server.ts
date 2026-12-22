@@ -100,12 +100,17 @@ async function run(task: Ticket) {
       job.lastError = message;
       if (["active", "done"].includes(job.stage)) {
         job.stage = "active";
-        job.repair = true;
+        job.repair = !job.cartPending;
       }
     }
     const outcome = ok ? "succeeded" : "failed";
     const title =
-      products[id].code + (ok ? " · 赠品转换已完成" : " · 转换需要检查");
+      products[id].code +
+      (job.cartPending
+        ? " · 已启用，购物车待复查"
+        : ok
+          ? " · 赠品转换已完成"
+          : " · 转换需要检查");
     const [, ev] = await prisma.$transaction([
       prisma.workspaceEvent.update({
         where: { id: task.id },

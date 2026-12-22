@@ -3,6 +3,7 @@ import { rowToCampaign, type GiftCampaign } from "../models/gift-campaign";
 import { gid, products, rows, makeCampaign } from "./catalog.server";
 import {
   campId,
+  pendingCart,
   campaignFor,
   exactEntry,
   shop,
@@ -39,7 +40,7 @@ export function scopeFor(
     throw Error("请先完成同页款式的同步，再加入共用活动。");
   if (
     !["done", "active"].includes(own?.stage) &&
-    peers.some((p) => latest[p.id].job.repair)
+    peers.some((p) => latest[p.id].job.repair && !pendingCart(latest[p.id].job))
   )
     throw Error("共用活动有款式待修复，请先复查原款。");
   if (ids.size > 1) throw Error("同页有多条相同活动，请先核对新设置。");

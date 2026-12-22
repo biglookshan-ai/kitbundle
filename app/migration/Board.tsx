@@ -14,6 +14,7 @@ import {
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 import {
   actions,
+  pendingCart,
   withGifts,
   shape,
   labels,
@@ -47,6 +48,7 @@ type Data = {
       version: string;
       queued: boolean;
       repair?: boolean;
+      cartPending?: boolean;
       result?: { at: string; ok: boolean };
       campaign?: string;
       selectedGifts?: string[];
@@ -369,7 +371,9 @@ function BatchBoard({
                 ? "队列中"
                 : records[r.id].result?.ok
                   ? "检查通过"
-                  : "需处理"}
+                  : records[r.id].cartPending
+                    ? "已启用 · 待复查"
+                    : "需处理"}
             </button>
           ))}
         </div>
@@ -903,11 +907,18 @@ function Detail({
   const paidCodes = row.paid
     .map((g) => products[g.id].code + " × " + g.q)
     .join("、");
-  const previousError = job.lastError?.startsWith("操作未完成，")
-    ? checking
-      ? "上次检查未完成。点下方按钮即可重新检查。"
-      : "上次检查未完成，请重试。"
-    : job.lastError;
+  const awaitingCart = pendingCart(job);
+  const previousError = awaitingCart
+    ? /429|限流/.test(job.lastError || "")
+      ? "购物车请求受限，暂未完成验收。"
+      : job.cartPending
+        ? job.lastError
+        : "未确认独立测试车已清空，暂未完成验收。"
+    : job.lastError?.startsWith("操作未完成，")
+      ? checking
+        ? "上次检查未完成。点下方按钮即可重新检查。"
+        : "上次检查未完成，请重试。"
+      : job.lastError;
   const receipts = job.receipts || [];
   const run = (intent: Intent, phase = "") => {
     const form = new FormData();
@@ -1013,7 +1024,13 @@ function Detail({
                 <strong>当前 · {main.code}</strong>
               )}
               <em className={"s-" + stage}>
-                {job.queue ? "队列中" : job.repair ? "待修复" : labels[stage]}
+                {job.queue
+                  ? "队列中"
+                  : awaitingCart
+                    ? "已启用 · 待复查"
+                    : job.repair
+                      ? "待修复"
+                      : labels[stage]}
               </em>
               <small>
                 {row.scope
@@ -1204,32 +1221,42 @@ function Detail({
                 <strong>正在处理 {original.code}…</strong>
               ) : job.queue ? (
                 <div>
-                  <strong>{original.code} · 已加入队列</strong>
+                  <strong>
+                    {original.code} ·{" "}
+                    {after ? "已启用，正在检查购物车" : "已加入队列"}
+                  </strong>
                   <p>
-                    后台将核对设置和购物车。可继续处理其他款式，结果会显示在页顶和站内通知。
+                    遇到限流会自动等待重试，可继续处理其他款式。结果会显示在页顶及站内通知。
                   </p>
                 </div>
               ) : after ? (
                 <>
                   <div>
                     <strong>
-                      {job.repair || blocked
-                        ? "活动已启用 · 需要复查"
-                        : stage === "done"
-                          ? "✓ 已完成 · 领取和拒赠检查通过"
-                          : "已启用 · 待检查购物车"}
+                      {awaitingCart && !blocked
+                        ? "活动已启用 · 购物车待复查"
+                        : job.repair || blocked
+                          ? "活动已启用 · 需要复查"
+                          : stage === "done"
+                            ? "✓ 已完成 · 领取和拒赠检查通过"
+                            : "已启用 · 待检查购物车"}
                     </strong>
                     <div className="mg-row">
                       {external(product(main), "检查前台")}
                       {external(url(main), "检查后台")}
                       {newUrl && external(newUrl, "查看新设置")}
                     </div>
-                    {job.repair && (
-                      <p>请根据提示修复后再检查。活动仍在运行。</p>
+                    {awaitingCart && !blocked ? (
+                      <p>无需重设赠品。重新检查只核对现有设置和购物车。</p>
+                    ) : (
+                      job.repair && (
+                        <p>请根据提示修复后再检查。活动仍在运行。</p>
+                      )
                     )}
                   </div>
                   <div className="mg-row">
-                    {!job.repair &&
+                    {!awaitingCart &&
+                      !job.repair &&
                       button("repair", "标记问题", false, "", false)}
                     {button(
                       "enqueue",

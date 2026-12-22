@@ -75,6 +75,7 @@ export type Facts = {
 };
 export type Person = { id: string; name: string };
 export type Receipt = {
+  source?: "storefront";
   at: string;
   phase: "old" | "yes" | "no";
   n: number;
@@ -94,6 +95,7 @@ export type Job = {
   sharedFrom?: string;
   selectedGifts?: string[];
   repair?: boolean;
+  cartPending?: boolean;
   draft?: GiftCampaign;
   stage: Stage;
   owner?: Person;
@@ -105,6 +107,16 @@ export type Job = {
   campaign?: string;
   preparedAt?: string;
 };
+// Older jobs stored temporary cart errors in the generic repair flag.
+export function pendingCart(job: Job) {
+  return (
+    job.stage === "active" &&
+    (job.cartPending ??
+      /读取购物车失败（429）|独立测试车未确认清空，不能计为通过/.test(
+        job.lastError || "",
+      ))
+  );
+}
 export type RecordView = {
   version: string;
   job: Job;
