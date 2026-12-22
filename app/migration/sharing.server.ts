@@ -65,7 +65,13 @@ export function compatible(
     Object.entries(v)
       .filter(
         ([key]) =>
-          !["id", "title", "triggerProducts", "giftProducts"].includes(key),
+          ![
+            "id",
+            "title",
+            "badgeText",
+            "triggerProducts",
+            "giftProducts",
+          ].includes(key),
       )
       .sort(([a], [b]) => a.localeCompare(b));
   const gifts = (v: GiftCampaign) =>
@@ -95,7 +101,7 @@ export async function planWrite(row: Row, f: Facts, retry: boolean) {
   const existing = rowToCampaign(raw),
     expected = makeCampaign(row, f);
   if (!raw.nodeId && retry && compatible(existing, expected, members))
-    return { type: "resync" as const };
+    return { type: "resync" as const, badge: existing.badgeText };
   if (
     raw.nodeId ||
     !compatible(existing, expected, previous) ||
@@ -105,6 +111,7 @@ export async function planWrite(row: Row, f: Facts, retry: boolean) {
   const trigger = existing.triggerProducts[0];
   return {
     type: "append" as const,
+    badge: existing.badgeText,
     async append() {
       const title = existing.title.startsWith("Free gift · ")
         ? "Free gift · " +
@@ -140,4 +147,50 @@ export async function planWrite(row: Row, f: Facts, retry: boolean) {
       });
     },
   };
+}
+
+// Update only the public heading. A sibling may have changed either the
+// heading or the member list since this tab loaded.
+export async function saveHeading(
+  row: Row,
+  f: Facts,
+  previous: string,
+  next: string,
+) {
+  const id = campaignFor(row);
+  const raw = await prisma.giftCampaign.findFirst({ where: { shop, id } });
+  if (
+    !raw ||
+    raw.nodeId ||
+    !row.members ||
+    !exactEntry(row, f) ||
+    !compatible(rowToCampaign(raw), makeCampaign(row, f), row.members) ||
+    (f.entries.find((e) => e.id === id)?.badge ?? "") !== previous ||
+    (raw.badgeText !== previous && raw.badgeText !== next)
+  )
+    throw Error("活动范围或标题已变化，请刷新后核对。");
+  // A previous request may have saved locally but not finished storefront sync.
+  if (raw.badgeText === next) return;
+  await prisma.$transaction(async (tx) => {
+    const saved = await tx.giftCampaign.updateMany({
+      where: {
+        shop,
+        id,
+        updatedAt: raw.updatedAt,
+        badgeText: previous,
+        triggerProductsJson: raw.triggerProductsJson,
+      },
+      data: { badgeText: next },
+    });
+    if (saved.count !== 1) throw Error("活动刚被修改，请刷新后重试。");
+    await tx.giftCampaignEvent.create({
+      data: {
+        shop,
+        campaignId: id,
+        title: raw.title,
+        action: "updated",
+        summary: "前台赠品标题改为 " + next,
+      },
+    });
+  });
 }

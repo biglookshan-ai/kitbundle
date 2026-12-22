@@ -1,5 +1,8 @@
 import { batchOf, targetCode, nestedParts } from "./grouping";
-import type { GiftCampaign } from "../models/gift-campaign";
+import {
+  DEFAULT_GIFT_HEADING,
+  type GiftCampaign,
+} from "../models/gift-campaign";
 export type Part = { id: string; q: number };
 export type GiftSet = {
   id: string;
@@ -40,6 +43,7 @@ export type Inventory = Product & {
   image: string;
 };
 export type Stamp = {
+  badge?: string;
   id: string;
   kind?: string;
   included?: boolean;
@@ -97,6 +101,7 @@ export type Job = {
   repair?: boolean;
   cartPending?: boolean;
   draft?: GiftCampaign;
+  headingSet?: boolean;
   stage: Stage;
   owner?: Person;
   note?: string;
@@ -145,7 +150,21 @@ export const campId = (id: string) => "camp_cgp_free_" + id;
 export const shop = "cinegearpro.myshopify.com";
 export const store = "https://admin.shopify.com/store/cinegearpro";
 export const appLink = store + "/apps/bundles";
+export function giftHeading(raw?: string | null) {
+  const text = raw?.trim() || DEFAULT_GIFT_HEADING;
+  if (text.length > 120 || /[\r\n]/.test(text))
+    throw Error("赠品标题请填写一行，最多 120 个字符。");
+  return text;
+}
+export function draftHeading(job: Job) {
+  const value = job.draft?.badgeText;
+  // Upgrade untouched legacy drafts, preserving even an explicitly typed old label.
+  return !value || (!job.headingSet && value === "🎁 Free gift")
+    ? DEFAULT_GIFT_HEADING
+    : value;
+}
 export const actions = {
+  heading: "更新前台赠品标题",
   enqueue: "加入转换队列",
   assign: "分派",
   note: "记录调整",

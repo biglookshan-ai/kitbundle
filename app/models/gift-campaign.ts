@@ -221,6 +221,8 @@ export function newCampaignId() {
   return `camp_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+export const DEFAULT_GIFT_HEADING = "Free gifts with purchase";
+
 export function emptyCampaign(): GiftCampaign {
   return {
     id: newCampaignId(),
@@ -234,7 +236,7 @@ export function emptyCampaign(): GiftCampaign {
     chooseCount: 1,
     priority: 0,
     exclusive: false,
-    badgeText: "🎁 Free gift",
+    badgeText: DEFAULT_GIFT_HEADING,
     subtitle: "Choose your free gift:",
     hideWhenSoldOut: false,
     triggerProducts: [],

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { targetCode } from "./grouping";
-import { scopeFor, planWrite } from "./sharing.server";
+import { scopeFor, planWrite, saveHeading } from "./sharing.server";
 import prisma from "../db.server";
 import type { CatalogAdmin } from "../team/catalog.server";
 import type { WorkspaceActor } from "../team/policy";
@@ -13,6 +13,9 @@ import {
 } from "../models/gift-campaign.server";
 import {
   actions,
+  giftHeading,
+  draftHeading,
+  exactEntry,
   withGifts,
   difference,
   shape,
@@ -208,6 +211,37 @@ export async function operate({
         ? form.getAll("gift").map(String)
         : job.selectedGifts;
     row = withGifts(base, selection);
+    if (intent === "heading") {
+      if (
+        !canAccess(actor, "gifts", true) ||
+        !["done", "active"].includes(job.stage) ||
+        !job.campaign
+      )
+        throw Error("无法修改此活动的标题。");
+      const next = giftHeading(String(form.get("heading") ?? ""));
+      const previous = form.get("previousHeading");
+      if (typeof previous !== "string") throw Error("请刷新标题。");
+      return withProductWrite(shop, "migration:publish", async () => {
+        const latest = await progress();
+        row = scopeFor(row, latest, true);
+        if (
+          row.members!.some((key) => latest[key]?.job.queue) ||
+          form.get("members") !== [...row.members!].sort().join(",")
+        )
+          throw Error("共用款式正在更新或范围已变化，请刷新后重试。");
+        const live = await inspect(admin, row);
+        await saveHeading(row, live, previous, next);
+        const result = await resyncAll(admin, shop);
+        const synced = await inspect(admin, row);
+        if (
+          !result.ok ||
+          !exactEntry(row, synced) ||
+          synced.entries.find((e) => e.id === job.campaign)?.badge !== next
+        )
+          throw Error("前台标题同步尚未确认，请刷新并核对新设置。");
+        return write("succeeded", "已更新前台赠品标题 · " + next);
+      });
+    }
     const direct =
       intent === "enqueue" && !base.paid.length && job.stage === "todo";
     if (intent === "enqueue") {
@@ -219,6 +253,15 @@ export async function operate({
         form.get("plan") !== shape(row.free)
       )
         throw Error("方案已变化，请刷新并核对预览。");
+      if (job.draft && ["prepared", "ready"].includes(job.stage)) {
+        job.draft = {
+          ...job.draft,
+          badgeText: giftHeading(
+            String(form.get("heading") ?? draftHeading(job)),
+          ),
+        };
+        job.headingSet = true;
+      }
       job.owner ??= actorRef;
       delete job.cartPending;
       job.queue = { key: randomUUID(), at: new Date().toISOString() };
@@ -261,7 +304,15 @@ export async function operate({
       job = {
         ...job,
         selectedGifts: selection,
-        draft: { ...makeCampaign(row, f), enabled: false, draft: true },
+        headingSet: true,
+        draft: {
+          ...makeCampaign(row, f),
+          badgeText: giftHeading(
+            String(form.get("heading") ?? draftHeading(job)),
+          ),
+          enabled: false,
+          draft: true,
+        },
         stage: "prepared",
         before: f,
         preparedAt: f.at,
@@ -316,6 +367,10 @@ export async function operate({
       const retry = intent === "retry";
       row = scopeFor(row, await progress(), retry);
       const plan = await planWrite(row, f, retry);
+      // Always retain the current title of a shared campaign, including legacy titles.
+      const badgeText =
+        plan.type === "create" ? giftHeading(job.draft?.badgeText) : plan.badge;
+      if (job.draft) job.draft = { ...job.draft, badgeText };
       requireClean(
         row,
         job,
@@ -339,7 +394,12 @@ export async function operate({
           "migration:publish",
           async () => {
             if (plan.type === "create")
-              return saveCampaign(admin, shop, makeCampaign(row, f), true);
+              return saveCampaign(
+                admin,
+                shop,
+                { ...makeCampaign(row, f), badgeText },
+                true,
+              );
             if (plan.type === "append") await plan.append();
             return resyncAll(admin, shop);
           },
@@ -348,7 +408,13 @@ export async function operate({
           throw Error(
             "同步报告错误，请检查 Free gifts 及同步历史。请勿再次建活动。",
           );
-        requireClean(row, job, await inspect(admin, row), true);
+        const synced = await inspect(admin, row);
+        requireClean(row, job, synced, true);
+        if (
+          (synced.entries.find((e) => e.id === job.campaign)?.badge ?? "") !==
+          badgeText
+        )
+          throw Error("前台赠品标题尚未同步，请复查。");
         job.stage = "active";
         job.lastError = undefined;
         return await write("succeeded", "已核对线上活动及配件数量");

@@ -1114,3 +1114,128 @@
     margin-top: 0;
   }
 }
+
+/* Match storefront gift accents. Status colours belong to the workflow. */
+.mg {
+  --gift: #c0341d;
+}
+.mg .mg-piece.free :is(small, label, a),
+.mg .mg-sample b,
+.mg .mg-cart-summary .mg-gift-amount b,
+.mg .mg-gift-heading,
+.mg .mg-gift-label {
+  color: var(--gift);
+}
+.mg .mg-cart-summary .mg-gift-amount s {
+  color: #636d77;
+  margin-right: 4px;
+}
+.mg .mg-gift-label {
+  background: #fcebe7;
+}
+.mg .mg-piece.free input,
+.mg-piece input[type="checkbox"] {
+  accent-color: var(--gift);
+}
+.mg .mg-heading-editor {
+  margin: 0 0 5px;
+  padding: 0 1px;
+  line-height: 1.45;
+}
+.mg .mg-heading-editor label {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+.mg .mg-heading-editor input {
+  background: white;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--gift);
+}
+.mg .mg-heading-editor input:focus-visible {
+  outline: 2px solid #bb3e28;
+  outline-offset: 1px;
+}
+.mg-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin: 5px 0 2px;
+}
+.mg .mg-heading-editor button {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.mg .mg-gift-heading {
+  display: block;
+  font-weight: 650;
+  font-size: 14px;
+}
+#mg-options-label,
+.mg-completed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#mg-options-label {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.mg-completed {
+  color: var(--brand);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.mg-completed progress {
+  appearance: none;
+  background: #e2ebe7;
+  border: none;
+  border-radius: 8px;
+  width: 76px;
+  height: 6px;
+  overflow: hidden;
+  accent-color: var(--brand);
+}
+.mg-completed progress::-webkit-progress-bar {
+  background: #e2ebe7;
+}
+.mg-completed progress::-webkit-progress-value {
+  background: var(--brand);
+  border-radius: 8px;
+}
+.mg-completed progress::-moz-progress-bar {
+  background: var(--brand);
+}
+.mg-option-buttons button span:first-of-type {
+  grid-column: 1/-1;
+}
+.mg-option-buttons .mg-variant-status {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.mg-option-buttons button b {
+  align-self: center;
+}
+@container (max-width:555px) {
+  .mg-option-buttons button span:first-of-type {
+    grid-column: 2;
+  }
+  .mg-option-buttons .mg-variant-status {
+    grid-column: 3;
+  }
+  .mg-completed progress {
+    width: 44px;
+  }
+}
+@container (max-width:345px) {
+  .mg-completed progress {
+    display: none;
+  }
+}

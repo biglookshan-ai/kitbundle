@@ -1,3 +1,5 @@
+import { DEFAULT_GIFT_HEADING } from "../models/gift-campaign";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { batchOf, targetCode } from "./grouping";
 import {
@@ -22,6 +24,8 @@ export function GiftSummary({
   onChange,
   manual = false,
   peers = [],
+  heading = DEFAULT_GIFT_HEADING,
+  headingControl,
 }: {
   row: Row;
   base?: Row;
@@ -34,6 +38,8 @@ export function GiftSummary({
   onChange?: (id: string) => void;
   manual?: boolean;
   peers?: string[];
+  heading?: string;
+  headingControl?: ReactNode;
 }) {
   const kind = batchOf(row),
     original = products[row.id],
@@ -143,7 +149,7 @@ export function GiftSummary({
         <div className="mg-store">
           {updated ? (
             <>
-              <b>🎁 Free gift</b>
+              <b className="mg-gift-heading">{heading}</b>
               {row.free.map((g) => (
                 <div key={g.id} className="mg-sample">
                   {facts?.products[g.id]?.image && (
@@ -204,7 +210,7 @@ export function GiftSummary({
           {updated &&
             !decline &&
             row.free.map((g) => (
-              <div key={g.id}>
+              <div key={g.id} className="mg-gift-amount">
                 {products[g.id].code} × {count * g.q}
                 <b>
                   <s>{money(price(g.id) * g.q * count)}</s> FREE · £0.00
@@ -326,7 +332,8 @@ export function GiftSummary({
           ) : (
             <small>沿用原商品和条码，先停止原赠送。</small>
           )}
-          <b className="mg-free-label">② KitBundle · Free Gift</b>
+          <b className="mg-free-label mg-gift-label">② KitBundle · Free Gift</b>
+          {headingControl}
           <div className="mg-sum">
             主品 {target} × 1<b>{money(newUnit)}</b>
           </div>

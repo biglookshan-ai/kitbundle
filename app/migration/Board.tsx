@@ -1,3 +1,4 @@
+import { DEFAULT_GIFT_HEADING } from "../models/gift-campaign";
 import { Ownership } from "./Ownership";
 import { GiftSummary } from "./GiftSummary";
 import {
@@ -14,6 +15,7 @@ import {
 import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 import {
   actions,
+  draftHeading,
   pendingCart,
   withGifts,
   shape,
@@ -99,6 +101,25 @@ const external = (href: string, title: string) => (
     {title} ↗
   </a>
 );
+function statusText(item: Data["records"][string]) {
+  return item.queued
+    ? "队列中"
+    : item.cartPending
+      ? "待复查"
+      : item.repair
+        ? "待修复"
+        : item.result?.ok === false
+          ? "需处理"
+          : labels[item.stage];
+}
+function completed(group: Row[], records: Data["records"]) {
+  return group.filter(
+    (r) =>
+      records[r.id].stage === "done" &&
+      !records[r.id].queued &&
+      !records[r.id].repair,
+  ).length;
+}
 export function Board(props: Props) {
   const { rows, id } = props.data;
   const key = batchOf(rows.find((x) => x.id === id)!);
@@ -126,7 +147,17 @@ function BatchBoard({
   const inBatch = new Set(rows.map((x) => x.id));
   const batchResult = result?.results.filter((x) => inBatch.has(x.id)) || [];
   const groups = useMemo(() => groupProducts(rows, products), [rows, products]);
-  const siblings = groups.find((group) => group.some((r) => r.id === id))!;
+  const byProduct = useMemo(
+    () =>
+      new Map(
+        groupProducts(allRows, products).map((group) => [
+          products[group[0].id].product,
+          group,
+        ]),
+      ),
+    [allRows, products],
+  );
+  const siblings = byProduct.get(products[id].product)!;
   const [filters, setFilters] = useState(false),
     [bulk, setBulk] = useState(false),
     [picker, setPicker] = useState(false);
@@ -629,9 +660,8 @@ function BatchBoard({
               )!;
               const active = all.some((x) => x.id === id),
                 isMulti = all.length > 1;
-              const done = g.filter(
-                (x) => records[x.id].stage === "done",
-              ).length;
+              const full = byProduct.get(v.product)!;
+              const done = completed(full, records);
               const selected = g.every((x) => checked.includes(x.id)),
                 partial = g.some((x) => checked.includes(x.id)) && !selected;
               const target = active && matches.has(id) ? id : first.id;
@@ -680,7 +710,7 @@ function BatchBoard({
                         </b>
                         {isMulti ? (
                           <em>
-                            {done}/{g.length} 已验收
+                            {done}/{full.length} 已完成
                           </em>
                         ) : (
                           <em className={"s-" + records[first.id].stage}>
@@ -880,6 +910,28 @@ function Detail({
     actor.edit &&
     (!job.owner || job.owner.id === actor.id || actor.admin);
   const diag = f ? diagnosis(row, f, products, after) : null;
+  const progressCount = completed(siblings, data.records);
+  const shared = !after && peers.length > 0;
+  const campaignId = after
+    ? job.campaign
+    : shared
+      ? data.records[peers[0].id].campaign
+      : undefined;
+  const entry = campaignId
+    ? f?.entries.find((e) => e.id === campaignId)
+    : undefined;
+  const currentTitle = entry
+    ? entry.badge || "🎁 Free gift"
+    : draftHeading(job);
+  const [headingEdit, setHeadingEdit] = useState<string | null>(null);
+  const [editingLive, setEditingLive] = useState(false);
+  const heading = shared ? currentTitle : (headingEdit ?? currentTitle);
+  const previewHeading = heading.trim() || DEFAULT_GIFT_HEADING;
+  const headingDirty = editingLive && previewHeading !== currentTitle;
+  const canTitle =
+    editable && !busy && (!after || actor.publish) && stage !== "publishing";
+  const headingOpen = !shared && (!after || editingLive);
+
   const checking =
     stage === "todo" ||
     changed ||
@@ -930,6 +982,9 @@ function Detail({
       intent,
       who,
       note,
+      heading: previewHeading,
+      previousHeading: entry?.badge ?? "",
+      members: [...(row.members || [])].sort().join(","),
       openLegacy: originalIntact ? "yes" : "no",
       confirm: target,
       accept: intent === "enqueue" ? "apply" : "",
@@ -952,6 +1007,7 @@ function Detail({
       type="button"
       disabled={
         !editable ||
+        headingDirty ||
         busy ||
         disabled ||
         (!!unresolvedPeer &&
@@ -1061,7 +1117,17 @@ function Detail({
             aria-labelledby="mg-options-label"
           >
             <div id="mg-options-label">
-              此商品链接共 <b>{siblings.length}</b> 个选项
+              <span>
+                此商品链接共 <b>{siblings.length}</b> 个选项
+              </span>
+              <span className="mg-completed" aria-live="polite">
+                <progress
+                  max={siblings.length}
+                  value={progressCount}
+                  aria-label="同页转换进度"
+                />
+                {progressCount}/{siblings.length} 已完成
+              </span>
             </div>
             {siblings.length <= 3 ? (
               <div className="mg-option-buttons">
@@ -1079,7 +1145,17 @@ function Detail({
                     >
                       <b>{v.code}</b>
                       <span>{sub(v) || v.sku}</span>
-                      {key === id && <span aria-hidden="true">✓</span>}
+                      <em
+                        className={
+                          "mg-variant-status " +
+                          (!data.records[key].queued &&
+                          data.records[key].stage === "done"
+                            ? "s-done"
+                            : "")
+                        }
+                      >
+                        {statusText(data.records[key])}
+                      </em>
                     </button>
                   );
                 })}
@@ -1095,7 +1171,8 @@ function Detail({
                   const v = products[key];
                   return (
                     <option key={key} value={key}>
-                      {v.code} · {sub(v) || v.sku}
+                      {v.code} · {sub(v) || v.sku} ·{" "}
+                      {statusText(data.records[key])}
                     </option>
                   );
                 })}
@@ -1162,6 +1239,94 @@ function Detail({
           demo={demo}
           manual={manual}
           peers={peers.map((x) => products[x.id].code)}
+          heading={previewHeading}
+          headingControl={
+            <div className="mg-heading-editor">
+              {headingOpen && editable && stage !== "publishing" ? (
+                <>
+                  <label htmlFor="giftHeading">前台赠品标题</label>
+                  <input
+                    type="text"
+                    id="giftHeading"
+                    value={heading}
+                    maxLength={120}
+                    disabled={!canTitle}
+                    placeholder={DEFAULT_GIFT_HEADING}
+                    onChange={(event) => setHeadingEdit(event.target.value)}
+                  />
+                  <div className="mg-heading-actions">
+                    {heading !== DEFAULT_GIFT_HEADING && (
+                      <button
+                        type="button"
+                        className="mg-open"
+                        disabled={!canTitle}
+                        onClick={() => setHeadingEdit(DEFAULT_GIFT_HEADING)}
+                      >
+                        恢复默认
+                      </button>
+                    )}
+                    {after ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditingLive(false);
+                            setHeadingEdit(null);
+                          }}
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          className="mg-primary"
+                          onClick={() => run("heading")}
+                          disabled={!canTitle || !headingDirty}
+                        >
+                          {peers.length ? "保存共用标题" : "保存标题"}
+                        </button>
+                      </>
+                    ) : (
+                      <small>随本次转换保存</small>
+                    )}
+                  </div>
+                  {after && !!peers.length && (
+                    <small>
+                      保存后将同步更新 {row.members?.length} 个款式的前台标题。
+                    </small>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mg-sum">
+                    <span>前台赠品标题</span>
+                    {after && canTitle && entry && (
+                      <button
+                        type="button"
+                        className="mg-open"
+                        onClick={() => setEditingLive(true)}
+                      >
+                        修改标题
+                      </button>
+                    )}
+                    {shared && (
+                      <button
+                        type="button"
+                        className="mg-open"
+                        disabled={busy}
+                        onClick={() => select(peers[0].id)}
+                      >
+                        查看共用款 {products[peers[0].id].code}
+                      </button>
+                    )}
+                  </div>
+                  <b className="mg-gift-heading">
+                    {(after || shared) && !entry ? "标题待核实" : currentTitle}
+                  </b>
+                </>
+              )}
+            </div>
+          }
           editing={editing}
           onChange={(key) =>
             setSelected((prev) =>

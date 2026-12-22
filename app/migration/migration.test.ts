@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { canAccess, pageForPath, type WorkspaceActor } from "../team/policy";
 import {
   withGifts,
+  draftHeading,
+  giftHeading,
   pendingCart,
   blank,
   difference,
@@ -605,6 +607,28 @@ describe("migration-owned shared gifts", () => {
         },
       }),
     ).toThrow(/多条/);
+  });
+  it("validates public gift headings and retains explicit choices on drafts", () => {
+    const f = before(),
+      c = makeCampaign(row, f, f.products);
+    expect(c.badgeText).toBe("Free gifts with purchase");
+    expect(giftHeading("  ")).toBe(c.badgeText);
+    expect(giftHeading("  Free case  ")).toBe("Free case");
+    expect(() => giftHeading("a\nb")).toThrow();
+    expect(() => giftHeading("x".repeat(121))).toThrow();
+    const draft = { ...c, badgeText: "🎁 Free gift" };
+    expect(draftHeading({ stage: "prepared", draft })).toBe(c.badgeText);
+    expect(draftHeading({ stage: "prepared", draft, headingSet: true })).toBe(
+      draft.badgeText,
+    );
+  });
+  it("shares the existing public heading only when gift rules still match", () => {
+    const f = before(),
+      c = makeCampaign(row, f, f.products);
+    const custom = { ...c, badgeText: "Special case" };
+    expect(compatible(custom, c, ["1"])).toBe(true);
+    expect(compatible({ ...custom, enabled: false }, c, ["1"])).toBe(false);
+    expect(compatible(custom, c, ["1", "2"])).toBe(false);
   });
   it("rejects broader, different, or paused rules", () => {
     const f = before(),

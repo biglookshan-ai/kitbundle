@@ -5,7 +5,12 @@ import { rows, products } from "./catalog.server";
 import { GiftSummary } from "./GiftSummary";
 import type { Stage } from "./model";
 
-function summary(code: string, clean = false, stage: Stage = "todo") {
+function summary(
+  code: string,
+  clean = false,
+  stage: Stage = "todo",
+  heading?: string,
+) {
   const row = rows.find((r) => products[r.id].code === code)!;
   return renderToStaticMarkup(
     createElement(GiftSummary, {
@@ -14,10 +19,22 @@ function summary(code: string, clean = false, stage: Stage = "todo") {
       facts: null,
       job: { stage },
       clean,
+      heading,
     }),
   );
 }
 describe("staff migration comparison", () => {
+  it("uses the public gift heading and distinguishes free items in previews", () => {
+    const view = summary("PK3130");
+    expect(view).toContain(
+      'class="mg-gift-heading">Free gifts with purchase</b>',
+    );
+    expect(view).toContain('class="mg-piece free"');
+    expect(view).toContain("mg-gift-amount");
+    const custom = summary("PK3130", false, "todo", "Case <free> & strap");
+    expect(custom).toContain("Case &lt;free&gt; &amp; strap");
+    expect(custom).not.toContain("Free gifts with purchase");
+  });
   it("keeps the paid kit separate from each free barcode", () => {
     const view = summary("PK2211");
     for (const code of ["535661", "534797", "535681", "533558"])
