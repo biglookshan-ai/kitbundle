@@ -40,7 +40,7 @@ export default function History() {
           Module{" "}
           <select name="module" defaultValue={module}>
             <option value="">All</option>
-            {["offers", "gifts", "packing", "management"].map((m) => (
+            {["offers", "gifts", "migration", "packing", "management"].map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>

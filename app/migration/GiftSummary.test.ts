@@ -1,0 +1,43 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, it, expect } from "vitest";
+import { rows, products } from "./catalog.server";
+import { GiftSummary } from "./GiftSummary";
+import type { Stage } from "./model";
+
+function summary(code: string, clean = false, stage: Stage = "todo") {
+  const row = rows.find((r) => products[r.id].code === code)!;
+  return renderToStaticMarkup(
+    createElement(GiftSummary, {
+      row,
+      products,
+      facts: null,
+      job: { stage },
+      clean,
+    }),
+  );
+}
+describe("staff migration comparison", () => {
+  it("keeps the paid kit separate from each free barcode", () => {
+    const view = summary("PK2211");
+    expect(view).toContain("保留 535661 × 1、534797 × 1、535681 × 1");
+    expect(view).toContain("533558 × 1、538797 × 2");
+    expect(view).toContain("只移出下列赠品");
+    expect(summary("PK2211", true, "prepared")).not.toContain("只移出下列赠品");
+    expect(summary("PK2211", true, "done")).not.toContain("需要修改");
+  });
+  it("retains the original main barcode and keeps both retail pages separate", () => {
+    const view = summary("534721", true);
+    expect(view).toContain("534721 · 条码不变");
+    expect(view).toContain("534794 × 1、534795 × 1");
+    expect(view).toContain("保留零售组合");
+    expect(view).toContain("variant=40075616780367");
+    expect(view).toContain("variant=40075606851663");
+  });
+  it("only describes the candidate as the main barcode once verified", () => {
+    expect(summary("PK2036")).toContain("候选 Barcode · 533640");
+    expect(summary("PK2036", true, "prepared")).toContain(
+      "主品 Barcode · 533640",
+    );
+  });
+});

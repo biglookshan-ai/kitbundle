@@ -1,0 +1,89 @@
+{
+  "build": "kitbundle-migration-20261222-r1",
+  "previousBuild": "kitbundle-guide-20261218-r2",
+  "image": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:8bfc5ec6ffdea0cf2be9b7e88fef646fba22de65a6e11abe4171cb4d54e42bd5",
+  "previousImage": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:8e19b674d3298db27119f5ec8c40b4e62f63e052b396710dd45c2afb9984b0e5",
+  "shopify": "kitbundle-free-gift-20261222-r2",
+  "shopifyId": "1306100498433",
+  "previousShopify": "kitbundle-hide-draft-20261218-r1",
+  "scriptSHA256": "ba5352b8a61fd79aa9a55660343d7fe50211022e623e2c0113d3e2057e2a690b",
+  "anonymousStatus": 303,
+  "tablesUnchanged": {
+    "bundleConfig": {
+      "count": 7,
+      "sha256": "dce0e90a36616485bccb8a307af9575e17d5a49a5f3d9828b7ce74d3f68e778b"
+    },
+    "giftCampaign": {
+      "count": 17,
+      "sha256": "77ee20c12011573ff85bc7e4aad4af1043bfa45e8bf7c7f5cde7569b129621f8"
+    },
+    "giftCoverage": {
+      "count": 470,
+      "sha256": "c118994c5cdd9a8dd967d973b7215c76a12918c96c15cc761f1bda35197392b4"
+    },
+    "giftStamp": {
+      "count": 439,
+      "sha256": "d8c4a370510b6ffd2ea7019c46d3d95eb7596e964ca8fbed56f5fbca94a6d0b4"
+    },
+    "giftOnlyMark": {
+      "count": 1,
+      "sha256": "2c3d7e7e81b18e5bbdfd793d41eacd745845ed36b0b35684da31e87a9a151a42"
+    },
+    "shopSettings": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "workspaceSettings": {
+      "count": 1,
+      "sha256": "a2545200394b645288409c0530dd8fac7a818c06e81d94ebffbfdd9ec7c407de"
+    },
+    "bundleDisplay": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "productPacking": {
+      "count": 0,
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  },
+  "events": 0,
+  "newCampaigns": 0,
+  "scan": {
+    "time": "2026-12-22T01:46:42.604Z",
+    "total": 108,
+    "groups": [
+      {
+        "batch": "kit",
+        "n": 65,
+        "eligible": 22,
+        "sample": "PK3130",
+        "issue": "",
+        "options": [
+          "PK3130",
+          "PK3131",
+          "PK3132"
+        ]
+      },
+      {
+        "batch": "plain",
+        "n": 6,
+        "eligible": 4,
+        "sample": "534723",
+        "issue": "",
+        "options": [
+          "534723"
+        ]
+      },
+      {
+        "batch": "single",
+        "n": 37,
+        "eligible": 12,
+        "sample": "PK2036",
+        "issue": "",
+        "options": [
+          "PK2036"
+        ]
+      }
+    ]
+  }
+}

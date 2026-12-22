@@ -158,6 +158,20 @@
     return name && name !== "Title";
   }
 
+  // Migrated gifts are single components. Another variant on the same
+  // product can be the entire kit, so never substitute it during add.
+  function migratedGiftVariant(c, handle, data) {
+    if (!c || !data || !Array.isArray(data.variants)) return null;
+    var index = (c.giftHandles || []).indexOf(handle);
+    var productId = (c.giftIds || [])[index];
+    var ids = (c.giftVariants || {})[productId];
+    if (index < 0 || !productId || String(data.id) !== String(productId) ||
+        !Array.isArray(ids) || ids.length !== 1) return null;
+    return data.variants.filter(function (v) {
+      return v.available && String(v.id) === String(ids[0]);
+    })[0] || null;
+  }
+
   function firstAvailable(data) {
     return (
       data.variants.filter(function (v) {
@@ -3550,23 +3564,26 @@
         }
 
         // Resolve any gift entries (by handle) to a variant id + _cgp_gift tag,
-        // then drop any that couldn't resolve, before sending the add.
+        // then stop the add if a selected gift could not be resolved.
         return Promise.all(
           items.map(function (it) {
             if (!it._giftCampId) return null;
             return fetchProduct(it.handle).then(function (data) {
-              // Use the variant the customer picked (multi-variant gift); fall
-              // back to the first available one.
-              var vkey = it._giftCampId + "|" + it.handle;
-              var chosenVid = giftVariantChoice[vkey];
+              var gcampInc = (giftCampaigns || []).filter(function (x) {
+                return x.id === it._giftCampId;
+              })[0];
               var v = null;
-              if (chosenVid && data && data.variants) {
-                v =
-                  data.variants.filter(function (x) {
+              if (String(it._giftCampId).indexOf("camp_cgp_free_") === 0) {
+                v = migratedGiftVariant(gcampInc, it.handle, data);
+              } else {
+                var chosenVid = giftVariantChoice[it._giftCampId + "|" + it.handle];
+                if (chosenVid && data && data.variants) {
+                  v = data.variants.filter(function (x) {
                     return String(x.id) === String(chosenVid);
                   })[0] || null;
+                }
+                if (!v) v = data && firstAvailable(data);
               }
-              if (!v) v = data && firstAvailable(data);
               if (!v) {
                 throw new Error("We couldn't confirm your selected free gift. Please try again. Nothing has been added.");
               }
@@ -3579,9 +3596,6 @@
               // Visible on the cart, checkout, order, emails and packing apps:
               // why this line is free and which product it came with.
               var forLabel = giftForLabel(ctx);
-              var gcampInc = (giftCampaigns || []).filter(function (x) {
-                return x.id === it._giftCampId;
-              })[0];
               // For the site-wide cart guard: which main variant this gift came
               // with and how many per main unit, so removing / reducing the main
               // removes / reduces its gifts (one set per item bought).

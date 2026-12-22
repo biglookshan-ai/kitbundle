@@ -1,3 +1,11 @@
+## 2026-12-22 · 赠品转换已上线
+
+- **状态** [正式入口](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration) 已生效，使用公司飞书登录。未调整人员权限，未修改旧设置、条码、库存或商品活动。
+- **进度** 工具发布完成，正式转换 0 款。正式只读复核 108 款，保留 PK 22/65、保留原有 Barcode 4/6、PK 转 Barcode 12/37 可生成待办。
+- **一句话** 在商品详情切换同链接选项，对照改前改后，确认旧赠送已停止后按款启用 Free Gift。
+- **最近完成** 后台 kitbundle-migration-20261222-r1、Shopify kitbundle-free-gift-20261222-r2。线上脚本一致，9 张业务表摘要无变化。[发布记录](docs/releases/2026-12-22-gift-migration/README.md)
+- **下一步** 从清单内保留 PK 的款式开始，逐款确认旧赠送交接、领取与拒赠、实际出库。上线验收未操作正式活动。
+
 ## 2026-12-18 · 关闭旧版草稿菜单（已上线）
 
 - **状态**：[kitbundle-hide-draft-20261218-r1](https://dev.shopify.com/dashboard/209995382/apps/399021932545/versions/1301891088385) 已生效。

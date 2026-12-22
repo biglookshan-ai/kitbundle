@@ -85,6 +85,7 @@ export default function App() {
                 ["/app", "Products", "offers"],
                 ["/app/bundles", "Bundles", "offers"],
                 ["/app/gifts", "Free gifts", "gifts"],
+                ["/app/migration", "赠品转换", "migration"],
                 ["/app/packing", "Packing lists", "packing"],
                 ["/app/history", "History", "history"],
                 ["/app/notifications", "Notifications", "notifications"],

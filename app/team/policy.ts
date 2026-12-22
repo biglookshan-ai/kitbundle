@@ -2,6 +2,7 @@ export const WORKSPACE_PAGES = [
   "offers",
   "gifts",
   "packing",
+  "migration",
   "history",
   "notifications",
   "management",
@@ -21,6 +22,7 @@ export type WorkspaceActor = {
   pages: WorkspacePage[];
 };
 export function pageForPath(path: string): WorkspacePage | "guide" {
+  if (/^\/app\/migration(\/|$)/.test(path)) return "migration";
   if (path === "/app/guide" || path === "/app/guide.md") return "guide";
   if (/^\/app\/(settings|management|discount|plan)(\/|$)/.test(path))
     return "management";
