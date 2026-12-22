@@ -23,7 +23,19 @@ describe("staff migration comparison", () => {
     for (const code of ["535661", "534797", "535681", "533558"])
       expect(view).toContain(code + " × 1");
     expect(view).toContain("538797 × 2");
-    expect(view).toContain("购物车预览");
+    for (const text of [
+      "购物车预览",
+      "Bundles.app · 保留组合",
+      "KitBundle · Free Gift",
+      "前台预览",
+      "预计差额",
+      "No thanks",
+      "£0.00",
+    ])
+      expect(view).toContain(text);
+    expect(view).not.toContain("付费");
+    expect(summary("PK2036")).toContain("移除旧 PK");
+    expect(summary("534721")).toContain("无旧 PK");
     expect(view).not.toContain("只移出下列赠品");
     expect(summary("PK2211", true, "prepared")).not.toContain("只移出下列赠品");
     expect(summary("PK2211", true, "done")).not.toContain("需要修改");

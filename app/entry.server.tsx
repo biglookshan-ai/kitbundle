@@ -1,3 +1,4 @@
+import { startMigrationQueue } from "./migration/queue.server";
 import { PassThrough } from "stream";
 import { renderToPipeableStream } from "react-dom/server";
 import { RemixServer } from "@remix-run/react";
@@ -11,6 +12,7 @@ import { startGiftScheduler } from "./modules/gifts/scheduler.server";
 
 // Gifts: in-app timer that switches campaigns on / off at their start / end.
 startGiftScheduler();
+startMigrationQueue();
 
 export const streamTimeout = 5000;
 

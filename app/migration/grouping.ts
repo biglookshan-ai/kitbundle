@@ -49,7 +49,7 @@ export function giftSearch(row: Row, products: Catalog) {
 
 // Fixed from the original composition so a handoff cannot move work to another batch.
 export const batches = [
-  { id: "kit", title: "保留 PK", detail: "只拆赠品，保留付费组件" },
+  { id: "kit", title: "保留 PK", detail: "只拆赠品，保留组件" },
   {
     id: "plain",
     title: "保留原有 Barcode",

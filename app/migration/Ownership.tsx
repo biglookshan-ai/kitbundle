@@ -51,7 +51,7 @@ export function Ownership({
       </div>
       {child && (
         <div className="mg-row">
-          <span>来自 {original.code} 剩下的付费单件</span>
+          <span>来自 {original.code} 剩下的单个组件</span>
           {info?.child ? (
             <a href={admin(info.child)} target="_blank" rel="noreferrer">
               旧子链接 · {status(info.child.status)} ↗

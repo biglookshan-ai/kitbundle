@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { targetCode } from "./grouping";
+import { scopeFor, planWrite } from "./sharing.server";
 import prisma from "../db.server";
 import type { CatalogAdmin } from "../team/catalog.server";
 import type { WorkspaceActor } from "../team/policy";
@@ -115,6 +118,7 @@ function friendly(e: unknown) {
 }
 export const messageFor = friendly;
 type Options = {
+  ticket?: string;
   admin: CatalogAdmin;
   actor: WorkspaceActor;
   gate: () => Promise<{ ok: boolean; error?: string }>;
@@ -123,6 +127,7 @@ type Options = {
   version: string;
 };
 export async function operate({
+  ticket,
   admin,
   actor,
   gate,
@@ -138,6 +143,10 @@ export async function operate({
     const now = (await progress(id))[id] || blank();
     ensureOwner(actor, now.job, version, now.version);
     let job = { ...now.job };
+    if (job.queue?.key !== ticket)
+      throw Error("该款已在队列中或任务已更新，请刷新。");
+    if (!ticket && ["activate", "publish", "retry", "finish"].includes(intent))
+      throw Error("转换页已更新，请刷新后通过队列启用。");
     const note = String(form.get("note") || "")
       .trim()
       .slice(0, 800);
@@ -185,6 +194,7 @@ export async function operate({
     if (intent === "repair" && ["active", "done"].includes(job.stage)) {
       job.stage = "active";
       job.repair = true;
+      delete job.result;
       job.receipts = job.receipts?.filter((r) => r.phase === "old");
       return write("succeeded", "待修复，现有活动仍在运行。");
     }
@@ -196,10 +206,37 @@ export async function operate({
         ? form.getAll("gift").map(String)
         : job.selectedGifts;
     row = withGifts(base, selection);
+    const direct =
+      intent === "enqueue" && !base.paid.length && job.stage === "todo";
+    if (intent === "enqueue") {
+      if (!canAccess(actor, "gifts", true)) throw Error("需要赠品编辑权限。");
+      if (
+        (!direct && (job.stage === "todo" || !job.before || !job.draft)) ||
+        form.get("accept") !== "apply" ||
+        form.get("confirm") !== targetCode(row, products) ||
+        form.get("plan") !== shape(row.free)
+      )
+        throw Error("方案已变化，请刷新并核对预览。");
+      job.owner ??= actorRef;
+      job.queue = { key: randomUUID(), at: new Date().toISOString() };
+      delete job.lastError;
+      delete job.result;
+      if (!direct)
+        return write("pending", "等待核对旧设置、启用及购物车实测。");
+    }
+    if (["active", "done", "publishing"].includes(job.stage))
+      row = scopeFor(row, await progress(), true);
     const f = await inspect(admin, row);
     const d = diagnosis(row, f, products);
     job.owner ??= actorRef;
-    if ((intent === "prepare" && job.stage === "todo") || starting) {
+    if ((intent === "prepare" && job.stage === "todo") || starting || direct) {
+      if (
+        (starting || direct) &&
+        Number(form.get("price")) !== f.products[id].price
+      )
+        throw Error("主品售价已变，请刷新并核对预览。");
+      if (direct && (!d.clean || !d.intact))
+        throw Error("请先确认主品条码及原组合状态。");
       if (!d.intact && (job.stage === "prepared" || !d.clean))
         throw Error("旧设置已变化，不能改选赠品。请核对原 PK 组成。");
       if (starting && !d.intact && shape(base.free) !== shape(row.free))
@@ -216,6 +253,7 @@ export async function operate({
         job.receipts = [await cartCheck(row, f, "old", 1)];
       }
       job.lastError = undefined;
+      delete job.result;
       // Staged configurations are not ordinary campaigns: no sync or generic publish button yet.
       job = {
         ...job,
@@ -226,6 +264,8 @@ export async function operate({
         preparedAt: f.at,
         campaign: campId(id),
       };
+      if (direct)
+        return write("pending", "原赠送已由操作人确认停止，等待购物车核对。");
       return write("succeeded", "已生成独立条码赠品配置，未改动原组合");
     }
     const activate =
@@ -248,6 +288,14 @@ export async function operate({
         (form.get("inventory") !== "yes" || form.get("content") !== "yes")
       )
         throw Error("请核实赠品条码、每件数量及旧赠送是否停止");
+      if (
+        activate &&
+        !row.paid.length &&
+        !job.receipts?.some((x) => x.phase === "old" && x.n === 1)
+      ) {
+        job.receipts = [await cartCheck(row, f, "old", 1)];
+        requireClean(row, job, await inspect(admin, row), false);
+      }
       job.ready = f;
       job.stage = "ready";
       if (!activate)
@@ -262,55 +310,36 @@ export async function operate({
         form.get("confirm") !== f.products[id].code
       )
         throw Error("需要赠品编辑权限和正确的款式确认码");
-      const exists = await getCampaign(shop, campId(id));
-      if (intent !== "retry" && exists) throw Error("活动编号已被占用，未覆盖");
-      if (!exists) {
-        requireClean(row, job, f, false);
-        const can = await gate();
-        if (!can.ok) throw Error("当前计划不允许新建活动");
-      } else {
-        if (
-          !exists.enabled ||
-          exists.draft ||
-          exists.presentation !== "gift" ||
-          exists.kind !== "gift" ||
-          exists.rewardMode !== "all"
-        )
-          throw Error("活动被其他操作修改，已停止重试");
-        const expected = makeCampaign(row, f);
-        const config = (c: typeof exists) =>
-          JSON.stringify([
-            c.triggerProducts.map((x) => [x.id, x.variantIds]),
-            c.giftProducts.map((x) => [x.id, x.variantIds, x.qty]),
-            c.allProducts,
-            c.triggerTags,
-            c.triggerTypes,
-            c.triggerVendors,
-            c.triggerCollections,
-            c.startsAt,
-            c.endsAt,
-            c.notSoldSeparately,
-            c.exclusive,
-          ]);
-        if (config(exists) !== config(expected))
-          throw Error("活动范围已变，未覆盖");
-        requireClean(
-          row,
-          job,
-          f,
-          f.entries.some((e) => e.id === campId(id)),
-        );
-      }
+      const retry = intent === "retry";
+      row = scopeFor(row, await progress(), retry);
+      const plan = await planWrite(row, f, retry);
+      requireClean(
+        row,
+        job,
+        f,
+        plan.type === "resync" &&
+          f.entries.some(
+            (e) => e.id === row.campaign && e.triggerVariants?.includes(id),
+          ),
+      );
+      if (plan.type === "create" && !(await gate()).ok)
+        throw Error("当前计划不允许新建活动");
+      job.campaign = row.campaign;
+      job.sharedFrom = row.members!.find(
+        (v) => campId(v) === row.campaign && v !== row.id,
+      );
       job.stage = "publishing";
       await write("pending", "等待活动和商品标记回读");
       try {
         const saved = await withProductWrite(
           shop,
           "migration:publish",
-          async () =>
-            exists
-              ? resyncAll(admin, shop)
-              : saveCampaign(admin, shop, makeCampaign(row, f)),
+          async () => {
+            if (plan.type === "create")
+              return saveCampaign(admin, shop, makeCampaign(row, f), true);
+            if (plan.type === "append") await plan.append();
+            return resyncAll(admin, shop);
+          },
         );
         if (!saved.ok)
           throw Error(
@@ -378,9 +407,9 @@ export async function operate({
           " 已核对并清空",
       );
     }
-    if (intent === "finish" && job.stage === "active") {
+    if (intent === "finish" && ["active", "done"].includes(job.stage)) {
       requireClean(row, job, f, true);
-      if (form.get("front") !== "yes") throw Error("请先核对前台和后台。");
+      job.stage = "active";
       // Both decisions must pass on the current configuration, not old receipts.
       job.receipts = (job.receipts || []).filter(
         (x) => x.phase === "old" || x.n !== 1,
@@ -399,7 +428,7 @@ export async function operate({
         throw Error(job.lastError);
       }
       job.stage = "done";
-      return write("succeeded", "已验收商品页和购物车。" + note);
+      return write("succeeded", "设置回读、领取及拒赠购物车实测通过。" + note);
     }
     throw Error("当前进度不允许这个操作，请刷新");
   });

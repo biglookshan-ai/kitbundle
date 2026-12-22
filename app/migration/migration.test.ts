@@ -1,7 +1,9 @@
+import { scopeFor, compatible } from "./sharing.server";
 import { describe, expect, it, vi } from "vitest";
 import { canAccess, pageForPath, type WorkspaceActor } from "../team/policy";
 import {
   withGifts,
+  blank,
   difference,
   legacyLink,
   campaignLink,
@@ -270,6 +272,21 @@ describe("isolated cart readback", () => {
     },
   };
   const cart = { items: [main, gift], currency: "GBP", total_price: 2000 };
+  it("accepts only the shared campaign tag and reports the price gap", () => {
+    const r = { ...row, campaign: campId("7") };
+    expect(() => compareCart(r, before(), "yes", 2, cart)).toThrow();
+    const shared = {
+      ...gift,
+      properties: { ...gift.properties, _cgp_gift: campId("7") },
+    };
+    expect(
+      compareCart(r, before(), "yes", 2, { ...cart, items: [main, shared] })
+        .total,
+    ).toBe(2000);
+    expect(() =>
+      compareCart(r, before(), "yes", 2, { ...cart, total_price: 2500 }),
+    ).toThrow(/£20.00.*GBP 25.00/);
+  });
   it("checks FREE identity, line amount and per-main quantity", () => {
     const check = (g: typeof gift) =>
       compareCart(row, before(), "yes", 2, { ...cart, items: [main, g] });
@@ -418,5 +435,90 @@ describe("PK gift selection and exact handoff", () => {
     expect(difference(kit, f, products)).toContain(
       "539051 应保留 1 件，当前 2 件",
     );
+  });
+});
+
+describe("migration-owned shared gifts", () => {
+  const find = (code: string) =>
+    rows.find((x) => products[x.id].code === code)!;
+  const first = find("PK3130"),
+    second = find("PK3131"),
+    third = find("PK3132");
+  const live = {
+    ...blank(),
+    job: { stage: "done" as const, campaign: campId(first.id) },
+  };
+  it("only adds the requested matching sibling, not an untouched or prepared sibling", () => {
+    const latest = {
+      [first.id]: live,
+      [third.id]: {
+        ...blank(),
+        job: { stage: "prepared" as const, campaign: campId(third.id) },
+      },
+    };
+    expect(scopeFor(second, latest)).toMatchObject({
+      campaign: campId(first.id),
+      members: [first.id, second.id],
+    });
+    const different = {
+      ...second,
+      free: second.free.map((x) => ({ ...x, q: x.q + 1 })),
+    };
+    expect(scopeFor(different, latest).campaign).toBe(campId(second.id));
+    expect(
+      scopeFor(withGifts(second, [second.paid[0].id]), latest).campaign,
+    ).toBe(campId(second.id));
+  });
+  it("blocks interrupted and ambiguous sibling campaigns", () => {
+    expect(() =>
+      scopeFor(second, {
+        [first.id]: { ...live, job: { ...live.job, repair: true } },
+      }),
+    ).toThrow(/待修复/);
+    expect(() =>
+      scopeFor(second, {
+        [first.id]: { ...live, job: { ...live.job, stage: "publishing" } },
+      }),
+    ).toThrow(/同步/);
+    expect(() =>
+      scopeFor(second, {
+        [first.id]: live,
+        [third.id]: {
+          ...live,
+          job: { ...live.job, campaign: campId(third.id) },
+        },
+      }),
+    ).toThrow(/多条/);
+  });
+  it("rejects broader, different, or paused rules", () => {
+    const f = before(),
+      c = makeCampaign(row, f, f.products);
+    expect(compatible(c, c, ["1"])).toBe(true);
+    for (const overrides of [
+      { enabled: false },
+      { presentation: "included" as const },
+      { allProducts: true },
+      { triggerProducts: [{ ...c.triggerProducts[0], variantIds: [] }] },
+      { giftProducts: [{ ...c.giftProducts[0], qty: 1 }] },
+    ]) {
+      expect(compatible({ ...c, ...overrides }, c, ["1"])).toBe(false);
+    }
+  });
+  it("uses the shared id for the stamp, signature and link, with an exact allowed list", () => {
+    const f = before(),
+      r = { ...row, campaign: campId("7"), members: ["1", "7"] };
+    const s = { ...stamp, id: r.campaign, triggerVariants: ["7", "1"] };
+    const active = { ...f, entries: [...f.entries, s] };
+    expect(exactEntry(r, active)).toBe(true);
+    expect(signature(r, f)).toBe(signature(r, active));
+    expect(
+      campaignLink(
+        "1",
+        { stage: "done", campaign: r.campaign, sharedFrom: "7" },
+        true,
+      ),
+    ).toBe("/app/gifts/" + r.campaign);
+    s.triggerVariants.push("8");
+    expect(exactEntry(r, active)).toBe(false);
   });
 });

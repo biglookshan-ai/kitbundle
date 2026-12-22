@@ -1,3 +1,10 @@
+## 2026-12-22 · 赠品转换队列与同页共用 Free Gift
+
+- **状态** [正式工作台](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration?variant=56002455011706) 已更新至 kitbundle-gift-queue-20261222-r1。PK3130 由操作人完成，本次未代为启用其他款式。
+- **进度** 方案、前台预览、购物车和价差集中展示。旧设置人工保存后点一次加入队列，后台完成核对、启用和领取、拒赠实测。同页相同赠品和数量共用活动，逐款通过才加入。
+- **最近完成** 103 项测试及隔离浏览器流程通过，已核对工作台版本与资源。[操作说明、测试边界及截图](docs/releases/2026-12-22-gift-queue/README.md)
+- **下一步** 操作人可从 PK3131 已有待办继续。检查首个正式共用结果、搭配优惠和仓库拣货。双入口暂缓。
+
 ## 2026-12-22 · 赠品转换简化与旧购物车修复
 
 - **状态** [正式转换页](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration?variant=56002454978938) 已更新至 kitbundle-gift-steps-20261222-r1。本次未改旧组合、条码、库存或正式赠品活动。

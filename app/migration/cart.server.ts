@@ -1,4 +1,4 @@
-import { campId, type Facts, type Row, type Receipt } from "./model";
+import { campaignFor, type Facts, type Row, type Receipt } from "./model";
 const origin = "https://www.cinegearpro.co.uk";
 const declined = "_KitBundle gift selection";
 export const refusal = "Customer selected No thanks for optional free gifts.";
@@ -29,7 +29,14 @@ export function compareCart(
     cart.total_price !== total ||
     lines.length !== 1 + wanted.length
   )
-    throw Error("购物车主品、数量、行数或总额不符");
+    throw Error(
+      "购物车主品、数量、行数或总额不符。预计 £" +
+        (total / 100).toFixed(2) +
+        "，实测 " +
+        cart.currency +
+        " " +
+        (cart.total_price / 100).toFixed(2),
+    );
   if (
     phase === "no"
       ? main.properties?.[declined] !== refusal
@@ -44,7 +51,7 @@ export function compareCart(
       line.quantity !== n * gift.q ||
       line.final_line_price !== 0 ||
       p?._cgp_main !== row.id ||
-      p._cgp_gift !== campId(row.id) ||
+      p._cgp_gift !== campaignFor(row) ||
       p._cgp_per !== String(gift.q) ||
       !p["Free gift"] ||
       p._cgp_inc ||
@@ -135,7 +142,7 @@ export async function cartCheck(
           id: g.id,
           quantity: n * g.q,
           properties: {
-            _cgp_gift: campId(row.id),
+            _cgp_gift: campaignFor(row),
             _cgp_per: String(g.q),
             _cgp_main: row.id,
             "Free gift": "with " + f.products[row.id].title.slice(0, 80),

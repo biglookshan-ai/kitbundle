@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { drainQueue } from "../migration/queue.server";
 import {
   json,
   type ActionFunctionArgs,
@@ -5,6 +7,7 @@ import {
 } from "@remix-run/node";
 import {
   useLoaderData,
+  useRevalidator,
   useFetcher,
   useNavigate,
   useNavigation,
@@ -68,7 +71,16 @@ export async function loader({ request }: LoaderFunctionArgs) {
       const v = latest[x.id] || blank();
       return [
         x.id,
-        { version: v.version, stage: v.job.stage, owner: v.job.owner },
+        {
+          version: v.version,
+          stage: v.job.stage,
+          owner: v.job.owner,
+          queued: !!v.job.queue,
+          repair: v.job.repair,
+          result: v.job.result,
+          campaign: v.job.campaign,
+          selectedGifts: v.job.selectedGifts,
+        },
       ];
     }),
   );
@@ -151,6 +163,7 @@ export async function action({ request }: ActionFunctionArgs) {
         form,
         gate: () => canCreateCampaign(billing, shop),
       });
+      if (form.get("intent") === "enqueue") void drainQueue();
       results.push({ id, ok: true, error: "" });
     } catch (e) {
       results.push({ id, ok: false, error: messageFor(e) });
@@ -167,6 +180,21 @@ export default function Migration() {
     fetcher = useFetcher<typeof action>(),
     navigate = useNavigate(),
     nav = useNavigation();
+  const { state, revalidate } = useRevalidator();
+  const pending =
+    !!data.current.job.queue ||
+    Object.values(data.records).some((x) => x.queued);
+  useEffect(() => {
+    if (
+      !pending ||
+      state !== "idle" ||
+      fetcher.state !== "idle" ||
+      nav.state !== "idle"
+    )
+      return;
+    const refresh = setTimeout(revalidate, 3500);
+    return () => clearTimeout(refresh);
+  }, [pending, state, revalidate, fetcher.state, nav.state]);
   return (
     <Board
       data={data}

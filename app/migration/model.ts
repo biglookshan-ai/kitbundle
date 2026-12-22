@@ -8,6 +8,8 @@ export type GiftSet = {
   handle: string;
 };
 export type Row = {
+  campaign?: string;
+  members?: string[];
   giftSets?: GiftSet[];
   id: string;
   scope: boolean;
@@ -87,6 +89,9 @@ export type Stage =
   | "active"
   | "done";
 export type Job = {
+  queue?: { key: string; at: string };
+  result?: { at: string; ok: boolean };
+  sharedFrom?: string;
   selectedGifts?: string[];
   repair?: boolean;
   draft?: GiftCampaign;
@@ -129,6 +134,7 @@ export const shop = "cinegearpro.myshopify.com";
 export const store = "https://admin.shopify.com/store/cinegearpro";
 export const appLink = store + "/apps/bundles";
 export const actions = {
+  enqueue: "加入转换队列",
   assign: "分派",
   note: "记录调整",
   start: "保存方案并检查旧购物车",
@@ -161,7 +167,8 @@ export function campaignLink(
     demo ||
     !canRead ||
     !["active", "done"].includes(job.stage) ||
-    job.campaign !== campId(id)
+    !job.campaign ||
+    job.campaign !== campId(job.sharedFrom || id)
   )
     return null;
   return "/app/gifts/" + encodeURIComponent(job.campaign);
@@ -171,16 +178,18 @@ export const shape = (xs: Part[]) =>
     .map((a) => a.id + "x" + a.q)
     .sort()
     .join("|");
+export const campaignFor = (row: Row) => row.campaign ?? campId(row.id);
 export function exactEntry(row: Row, f: Facts) {
-  const e = f.entries.find((a) => a.id === campId(row.id));
+  const e = f.entries.find((a) => a.id === campaignFor(row));
   if (
     !e ||
     e.exclusive ||
     e.kind === "deal" ||
     e.included ||
     e.rewardMode !== "all" ||
-    e.triggerVariants?.length !== 1 ||
-    e.triggerVariants[0] !== row.id ||
+    !e.triggerVariants?.includes(row.id) ||
+    JSON.stringify([...e.triggerVariants].sort()) !==
+      JSON.stringify([...(row.members ?? [row.id])].sort()) ||
     e.giftIds?.length !== row.free.length ||
     e.gifts?.length !== row.free.length
   )
@@ -375,7 +384,7 @@ export function diagnosis(
         ? "请在原 PK 功能完成转码，再刷新核对主品条码 " +
           (target || "待核实") +
           " 和旧赠送状态。"
-        : "请确认原赠送已停止，付费组件和原编号保持不变。";
+        : "请确认原赠送已停止，组件和原编号保持不变。";
   const intact = shape(x.old) === shape(original);
   if (!rekeyed && !clean && !intact)
     issues.push("原组合已变化，无法核实旧赠送状态，请在原 PK 功能核对");
@@ -415,7 +424,7 @@ export function signature(row: Row, f: Facts) {
       f.entries
         .filter(
           (e) =>
-            e.id !== campId(row.id) &&
+            e.id !== campaignFor(row) &&
             (!e.triggerVariants?.length || e.triggerVariants.includes(row.id)),
         )
         .sort((a, b) => a.id.localeCompare(b.id)),

@@ -103,8 +103,11 @@ export async function saveCampaign(
   admin: AdminGraphql,
   shop: string,
   c: GiftCampaign,
+  createOnly = false,
 ): Promise<{ ok: boolean; errors: string[] }> {
   const prev = await prisma.giftCampaign.findFirst({ where: { shop, id: c.id } });
+
+  if (createOnly && prev) throw Error("活动编号已被占用，未覆盖");
 
   // 1. Gifts are priced by the MAIN discount node (which reads each trigger
   //    product's gift_trigger stamp), so a campaign needs NO automatic-discount
@@ -170,7 +173,8 @@ export async function saveCampaign(
     ),
     nodeId: null, // no separate gift node any more
   };
-  await prisma.giftCampaign.upsert({
+  if (createOnly) await prisma.giftCampaign.create({ data: { id: c.id, ...data } });
+  else await prisma.giftCampaign.upsert({
     where: { id: c.id },
     create: { id: c.id, ...data },
     update: data,
