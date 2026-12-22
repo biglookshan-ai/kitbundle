@@ -1,0 +1,15 @@
+{
+  "health": {
+    "ok": true,
+    "build": "kitbundle-staff-login-20261222-r3",
+    "team": true
+  },
+  "loginRedirect": "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration%3Fvariant%3D56002454978938",
+  "assets": {
+    "staff-login-BGfOvGvA.css": "da866d31e394fb427678702cc37986d74f4cf758a6c30ce2b3d1c038677138df",
+    "cinegearpro-logo-Bv26MZr5.png": "4bb7bb49986ca14c8a90c1893a16bcda98bcce3b77909b69c0fca04e46d3851c",
+    "staff-login-BseqYyCr.js": "c15f3d7b8dae27da06cc62ecce94b6312a0a7c8bffffd6e6ee5c69e9e4f31640"
+  },
+  "previousImage": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:a69da68d57453f0132d3291432ee6eb7bb48d80facdab97f760916ff2498507f",
+  "image": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:bd2e19d4c18eb121a479cb061368c675f52061e1340fcb52e17a071fe9aa8dd1"
+}

@@ -1,3 +1,10 @@
+## 2026-12-22 · 团队登录页改用官网 Logo
+
+- **状态** [登录页](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration) 已上线，版本 kitbundle-staff-login-20261222-r3。
+- **进度** 移除左右装饰图，单栏显示公司原版 Logo。English 和简体中文并列，当前语言高亮。保留原有飞书登录和回跳。
+- **最近完成** 93 项测试、类型检查、登录页 lint 和构建通过。浏览器检查 320 至 1230 像素的五种宽度及语言切换。已核对线上跳转和资源，未重新授权飞书。[截图及核验记录](docs/releases/2026-12-22-staff-login-r3/README.md)
+- **下一步** 继续使用原有团队账号进入赠品转换页。
+
 ## 2026-12-22 · 团队登录页更新
 
 - **状态** [KitBundle 登录页](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration) 已上线，后台版本 kitbundle-staff-login-20261222-r1。
