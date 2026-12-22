@@ -11,9 +11,12 @@ import {
   giftType,
   nestedParts,
 } from "./grouping";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, useRef, useEffect, type ReactNode } from "react";
 import {
   actions,
+  withGifts,
+  shape,
+  difference,
   labels,
   appLink,
   legacyLink,
@@ -248,6 +251,66 @@ function BatchBoard({
     setChecked((xs) =>
       xs.includes(key) ? xs.filter((k) => k !== key) : [...xs, key],
     );
+  const popup = useRef<{
+    win: Window;
+    href: string;
+    id: string;
+    previous?: Result;
+  } | null>(null);
+  const launch = (form: FormData) => {
+    if (
+      form.get("intent") === "start" &&
+      form.get("openLegacy") === "yes" &&
+      !demo &&
+      actor.publish
+    ) {
+      const href = legacyLink(rows.find((x) => x.id === id)!);
+      if (href) {
+        const win = window.open("about:blank", "_blank");
+        if (win) {
+          win.opener = null;
+          win.document.title = "KitBundle";
+          win.document.body.textContent =
+            "正在核对商品及旧购物车，通过后打开旧设置…";
+          popup.current = { win, href, id, previous: result };
+        }
+      }
+    }
+    send(form);
+  };
+  useEffect(() => {
+    const tab = popup.current;
+    if (!tab || busy || !result || tab.previous === result) return;
+    popup.current = null;
+    if (tab.win.closed) return;
+    if (
+      result.intent === "start" &&
+      result.results.some((r) => r.id === tab.id && r.ok)
+    )
+      tab.win.location.replace(tab.href);
+    else tab.win.close();
+  }, [busy, result]);
+  useEffect(
+    () => () => {
+      popup.current?.win.close();
+    },
+    [],
+  );
+  const inline =
+    batchResult.length === 1 &&
+    batchResult[0].id === id &&
+    result &&
+    [
+      "start",
+      "activate",
+      "publish",
+      "retry",
+      "cart",
+      "review",
+      "reset",
+      "finish",
+      "repair",
+    ].includes(result.intent);
   const errors = batchResult.filter((z) => !z.ok);
   return (
     <main className="mg">
@@ -327,7 +390,7 @@ function BatchBoard({
           <small>初查只核对商品条件，生成前会重新读取。</small>
         </div>
       )}
-      {result && batchResult.length > 0 && result.token !== hide && (
+      {result && !inline && batchResult.length > 0 && result.token !== hide && (
         <div role="status" className={errors.length ? "mg-warn" : "mg-info"}>
           <button className="mg-close" onClick={() => setHide(result.token)}>
             关闭
@@ -672,11 +735,14 @@ function BatchBoard({
           )}
           <Detail
             key={id + "-" + data.current.version}
-            {...{ data, send, busy, demo, siblings, select }}
-            showCart={
-              result?.intent === "cart" && batchResult.some((r) => r.id === id)
+            {...{ data, send: launch, busy, demo, siblings, select }}
+            failure={
+              inline && result?.token !== hide ? errors[0]?.error : undefined
             }
-            refresh={() => select(id)}
+            refresh={() => {
+              setHide(result?.token ?? 0);
+              select(id);
+            }}
             row={rows.find((x) => x.id === id)!}
           />
         </div>
@@ -688,9 +754,9 @@ function Detail({
   data,
   siblings,
   select,
-  row,
+  row: base,
   refresh,
-  showCart,
+  failure,
   busy,
   send,
   demo,
@@ -698,7 +764,7 @@ function Detail({
   siblings: Row[];
   row: Row;
   refresh: () => void;
-  showCart: boolean;
+  failure?: string;
 }) {
   const {
     id,
@@ -712,6 +778,17 @@ function Detail({
     live = f?.products;
   const [who, setWho] = useState(job.owner?.id || actor.id),
     [note, setNote] = useState(job.note || "");
+  const savedPlan = withGifts(base, job.selectedGifts);
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState(savedPlan.free.map((p) => p.id));
+  const invalid =
+    selected.length === 0 ||
+    (base.paid.length > 0 &&
+      selected.length === base.free.length + base.paid.length);
+  const row =
+    invalid || !base.paid.length ? savedPlan : withGifts(base, selected);
+  const changed = shape(row.free) !== shape(savedPlan.free);
+  const manual = shape(row.free) !== shape(base.free);
   const original = products[id],
     kind = batchOf(row),
     target = targetCode(row, products);
@@ -727,9 +804,6 @@ function Detail({
     [no, setNo] = useState(last?.phase === "no"),
     [tab, setTab] = useState("cart");
   const showSettings = () => document.getElementById("mg-config")?.focus();
-  const [checked, setChecked] = useState(false),
-    [front, setFront] = useState(false);
-  const [confirm, setConfirm] = useState("");
   const after = stage === "active" || stage === "done";
   const editable =
     actor.edit && (!job.owner || job.owner.id === actor.id || actor.admin);
@@ -741,25 +815,58 @@ function Detail({
     (n, g) => n + keyFor(g).price * g.q * count,
     0,
   );
-  const mismatch = !!diag && !diag.clean;
+  const checking = stage === "todo" || changed;
+  const blocked = !diag || !!diag.issues.length;
+  const originalIntact =
+    !!f && shape(f.products[id].old) === shape([...base.paid, ...base.free]);
+  const canEdit =
+    editable &&
+    !!base.paid.length &&
+    !base.giftSets?.length &&
+    ["todo", "prepared"].includes(stage) &&
+    originalIntact;
+  const step = checking ? 1 : after ? 3 : 2;
+  const diff = f ? difference(row, f, products) : "";
+  const changeTarget =
+    changed && kind === "single" && f?.ownership?.code !== target;
+  const preventStart =
+    !f || invalid || (!originalIntact && changed) || (blocked && !changeTarget);
+  const giftCodes = row.free
+    .map((g) => products[g.id].code + " × " + g.q)
+    .join("、");
+  const paidCodes = row.paid
+    .map((g) => products[g.id].code + " × " + g.q)
+    .join("、");
+  const previousError = job.lastError?.startsWith("操作未完成，")
+    ? checking
+      ? "上次检查未完成。点下方按钮即可重新检查。"
+      : "上次检查未完成，请重试。"
+    : job.lastError;
   const receipts = job.receipts || [],
     saved = (k: string) => receipts.find((x) => x.phase === k && x.n === count);
   const old = saved("old"),
-    next = saved(no ? "no" : "yes");
+    next = changed ? undefined : saved(no ? "no" : "yes");
   const run = (intent: Intent, phase = "") => {
     const form = new FormData();
+    if (intent === "start")
+      for (const part of row.free) form.append("gift", part.id);
     for (const [k, v] of Object.entries({
       id,
       version,
       intent,
       who,
       note,
-      confirm,
+      openLegacy: originalIntact ? "yes" : "no",
+      confirm: target,
+      accept: intent === "activate" ? "apply" : "",
+      plan: shape(row.free),
       phase,
-      n: String(count),
-      inventory: checked ? "yes" : "",
-      content: checked ? "yes" : "",
-      front: front ? "yes" : "",
+      n: String(
+        intent === "start" || phase === "both" || (checking && phase === "old")
+          ? 1
+          : count,
+      ),
+      front: intent === "finish" ? "yes" : "",
     }))
       form.set(k, v);
     send(form);
@@ -775,7 +882,16 @@ function Detail({
       type="button"
       disabled={!editable || busy || disabled}
       className={primary ? "mg-primary" : ""}
-      onClick={() => run(intent, phase)}
+      onClick={() => {
+        if (
+          intent === "reset" &&
+          !window.confirm(
+            "只撤回本款待办，已手动改过的旧设置不会恢复。继续吗？",
+          )
+        )
+          return;
+        run(intent, phase);
+      }}
     >
       {text}
     </button>
@@ -879,7 +995,15 @@ function Detail({
     <>
       <section className="mg-card mg-detail">
         <div className="mg-head">
-          {live?.[id]?.image && <img src={live[id].image} alt="" />}
+          {live?.[id]?.image && (
+            <img
+              src={live[id].image}
+              alt=""
+              onError={(e) => {
+                e.currentTarget.hidden = true;
+              }}
+            />
+          )}
           <div>
             <div className="mg-row">
               <strong>
@@ -888,7 +1012,9 @@ function Detail({
               {main.code !== original.code && (
                 <strong>当前 · {main.code}</strong>
               )}
-              <em className={"s-" + stage}>{labels[stage]}</em>
+              <em className={"s-" + stage}>
+                {job.repair ? "待修复" : labels[stage]}
+              </em>
               <small>
                 {row.scope
                   ? "飞书第 " + row.lines.join("、") + " 行"
@@ -961,24 +1087,75 @@ function Detail({
         <div className="mg-links">
           {external(product(main), "前台连接")}
           {external(url(main), "后台链接")}
-          {legacy}
+          {!checking && legacy}
           {newUrl ? (
             external(newUrl, "新设置")
           ) : (
             <button className="mg-open" onClick={showSettings}>
-              新设置 ↓
+              预览新设置 ↓
             </button>
           )}
         </div>
+        <div className="mg-plan-head">
+          <b>
+            {editing ? "调整赠品" : manual ? "已手动调整" : "已按清单识别赠品"}
+          </b>
+          {canEdit && !editing && (
+            <button disabled={busy} onClick={() => setEditing(true)}>
+              调整赠品
+            </button>
+          )}
+          {editing && (
+            <div className="mg-row">
+              <button onClick={() => setSelected(base.free.map((p) => p.id))}>
+                恢复系统建议
+              </button>
+              <button
+                onClick={() => {
+                  setSelected(savedPlan.free.map((p) => p.id));
+                  setEditing(false);
+                }}
+              >
+                取消
+              </button>
+              <button
+                className="mg-primary"
+                disabled={invalid}
+                onClick={() => setEditing(false)}
+              >
+                更新预览
+              </button>
+            </div>
+          )}
+        </div>
+        {invalid && (
+          <div className="mg-warn">
+            请至少保留一件主品和一件赠品。右侧仍显示上次有效方案。
+          </div>
+        )}
         <GiftSummary
           row={row}
+          base={base}
           products={products}
           facts={f}
           job={job}
           clean={!!diag?.clean}
           demo={demo}
+          manual={manual}
+          editing={editing}
+          onChange={(key) =>
+            setSelected((prev) =>
+              prev.includes(key)
+                ? prev.filter((k) => k !== key)
+                : [...prev, key],
+            )
+          }
         />
-        <Ownership row={row} products={products} facts={f} />
+        {changeTarget ? (
+          <p>候选条码已变化，保存方案时会重新核对归属。</p>
+        ) : (
+          <Ownership row={row} products={products} facts={f} />
+        )}
         {!row.scope && ["todo", "prepared"].includes(stage) && (
           <div className="mg-warn">
             此款与清单款共用商品页，启用前请确认同样参加赠送。
@@ -992,157 +1169,168 @@ function Detail({
               : "请管理员在 Management 开通编辑权限。"}
           </p>
         )}
-        {stage === "prepared" && !actor.publish && (
-          <div className="mg-warn">
-            请先安排有赠品编辑权限的负责人或管理员，再安排赠品交接。
-          </div>
-        )}
         {data.error && <div className="mg-warn">{data.error}</div>}
-        {diag && !!diag.issues.length && stage !== "publishing" && (
-          <div className="mg-warn">{diag.issues.join(" · ")}</div>
-        )}
+        {!changeTarget &&
+          diag &&
+          !!diag.issues.length &&
+          stage !== "publishing" && (
+            <div className="mg-warn">{diag.issues.join(" · ")}</div>
+          )}
         {["todo", "prepared"].includes(stage) &&
           diag?.checks.map((t) => (
             <p className="mg-check" key={t}>
               {t}
             </p>
           ))}
-        {job.lastError && <div className="mg-warn">{job.lastError}</div>}
-        <div className="mg-call">
-          {stage === "todo" && (
-            <>
-              <p>
-                {!diag || diag.issues.length
-                  ? "先解决以上问题，暂不能生成。"
-                  : "先保存待办，核对旧赠送已停止后再启用。"}
-                <small>生成待办不会修改商品、旧设置或正式活动。</small>
-              </p>
-              {button(
-                "prepare",
-                "生成 Free Gift 待办",
-                !diag || !!diag.issues.length,
+        {!editing && (
+          <section className="mg-next" aria-label="本款转换步骤">
+            <ol className="mg-steps">
+              {["核对方案", "检查并启用", "前后台验收"].map((label, i) => {
+                const done = i + 1 < step || stage === "done";
+                return (
+                  <li
+                    key={label}
+                    className={done ? "passed" : ""}
+                    aria-current={!done && step === i + 1 ? "step" : undefined}
+                  >
+                    <span>{done ? "✓" : i + 1}</span>
+                    {label}
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="mg-next-body" aria-live="polite">
+              {(failure || previousError) && (
+                <div role="alert" className="mg-warn">
+                  {failure || previousError}
+                </div>
               )}
-            </>
-          )}
-          {stage === "prepared" && (
-            <div>
-              <strong>配置已保存，等待人工交接</strong>
-              {mismatch || !diag ? (
+              {busy ? (
+                <strong>正在核对 {original.code}，请稍候…</strong>
+              ) : checking ? (
                 <>
-                  <p>
-                    {!diag
-                      ? "无法核实当前状态，请刷新。"
-                      : kind === "kit" && diag.intact
-                        ? "旧设置仍含赠品。请仅移出上方赠品，保存后刷新。"
-                        : diag.handoff}
-                  </p>
+                  <div>
+                    <strong>
+                      {preventStart
+                        ? "请先解决上方提示"
+                        : !actor.publish
+                          ? "仅保存方案，交给有赠品编辑权限的负责人处理"
+                          : kind === "kit"
+                            ? "旧设置只移出 " + giftCodes
+                            : "确认赠品后保存方案"}
+                    </strong>
+                    <p>
+                      {kind === "kit"
+                        ? "保留 " +
+                          paidCodes +
+                          "。不要删除 " +
+                          original.code +
+                          "。"
+                        : kind === "single"
+                          ? "主品条码和库存由原 PK 功能处理。"
+                          : "先核实包装及原赠送方式。"}
+                      {diag?.intact && !preventStart
+                        ? "自动检查旧购物车，不下单。"
+                        : ""}
+                      此步不启用赠品。
+                    </p>
+                  </div>
+                  {preventStart ? (
+                    <button onClick={refresh}>重新读取商品</button>
+                  ) : (
+                    button(
+                      "start",
+                      oldUrl && actor.publish && originalIntact
+                        ? "保存并打开旧设置 ↗"
+                        : "保存方案",
+                    )
+                  )}
+                </>
+              ) : stage === "publishing" ? (
+                <>
+                  <div>
+                    <strong>同步结果待核实</strong>
+                    <p>请勿重复建活动。系统会先检查已有活动。</p>
+                  </div>
+                  {actor.publish && button("retry", "核对并重试", !f)}
+                </>
+              ) : !after ? (
+                <>
+                  <div>
+                    {receipts.some((r) => r.phase === "old") && (
+                      <small className="mg-pass">✓ 旧购物车已检查</small>
+                    )}
+                    <strong>
+                      {!actor.publish || !editable
+                        ? "请由有赠品编辑权限的负责人继续"
+                        : diag?.clean && kind !== "plain"
+                          ? "已读到改后组成，请核对后启用"
+                          : kind === "kit"
+                            ? "在旧设置只移出 " +
+                              giftCodes +
+                              "，保留 " +
+                              original.code
+                            : kind === "single"
+                              ? "先在原 PK 功能完成转码和库存交接"
+                              : "先确认已停止原赠送，仓库按单件拣货"}
+                    </strong>
+                    {kind === "kit" && <p>应保留 {paidCodes}。</p>}
+                    {actor.publish && editable && (
+                      <p>
+                        确认仓库和前台说明已更新。检查通过即在正式店启用，仅限本款。
+                      </p>
+                    )}
+                    {diff && !diag?.intact && !failure && (
+                      <p className="mg-issue">{diff}</p>
+                    )}
+                  </div>
                   <div className="mg-row">
-                    {legacy}
-                    <button
-                      className="mg-primary"
-                      disabled={busy}
-                      onClick={refresh}
-                    >
-                      刷新并检查
-                    </button>
-                    {button("reset", "撤回待办", false, "", false)}
+                    {oldUrl && external(oldUrl, "旧设置")}
+                    {actor.publish &&
+                      button("activate", "检查并启用新设置", !f)}
                   </div>
                 </>
               ) : (
                 <>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={!editable || busy}
-                      onChange={(e) => setChecked(e.target.checked)}
-                    />
-                    {!row.scope ? "已确认本款参加赠送，" : ""}
-                    已停止原赠送，仓库按单件拣货，已核对条码、数量和前台说明
-                  </label>
-                  {button(
-                    "review",
-                    "确认并复查",
-                    !checked || !!diag.issues.length,
-                  )}{" "}
-                  {button("reset", "撤回待办", false, "", false)}
+                  <div>
+                    <strong>
+                      {stage === "done"
+                        ? "✓ 已完成验收"
+                        : job.repair || blocked
+                          ? "需要修复 · 请核对当前设置"
+                          : "✓ 已更新为 Free Gift"}
+                    </strong>
+                    <div className="mg-row">
+                      {external(product(main), "检查前台")}
+                      {external(url(main), "检查后台")}
+                      {newUrl && external(newUrl, "查看新设置")}
+                    </div>
+                    {stage === "active" && (
+                      <p>
+                        {job.repair || blocked
+                          ? "请在对应链接修复，再重新检查。标记问题不会自动停用活动。"
+                          : "核对赠品、数量、整组删除及优惠。确认后自动实测领取和拒赠，通过才完成。"}
+                      </p>
+                    )}
+                  </div>
+                  {stage === "active" ? (
+                    <div className="mg-row">
+                      {job.repair ? (
+                        <button onClick={refresh}>重新读取</button>
+                      ) : (
+                        button("repair", "有问题，待修复", false, "", false)
+                      )}
+                      {button("finish", "确认无误，完成验收", !f)}
+                    </div>
+                  ) : (
+                    button("reopen", "重新验收", false, "", false)
+                  )}
                 </>
               )}
             </div>
-          )}
-          {(stage === "ready" || stage === "publishing") && (
-            <div>
-              <strong>
-                {stage === "ready"
-                  ? !diag || mismatch || diag.issues.length
-                    ? "需重新核对，暂不能启用"
-                    : "可以启用新活动"
-                  : "待核对同步结果"}
-              </strong>
-              <p>
-                {actor.publish
-                  ? demo
-                    ? "仅模拟启用，输入当前编号继续。"
-                    : "输入当前编号后启用，正式店将应用此赠品规则。"
-                  : "需要具备赠品编辑权限的负责人或管理员启用。"}
-              </p>
-              {mismatch && <p className="mg-warn">{diag?.handoff}</p>}
-              {actor.publish && (
-                <div className="mg-row">
-                  <input
-                    aria-label="确认款式"
-                    placeholder={"输入 " + main.code}
-                    value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
-                  />
-                  {button(
-                    stage === "ready" ? "publish" : "retry",
-                    stage === "ready" ? "启用并回读" : "核对并重试",
-                    confirm !== main.code ||
-                      !diag ||
-                      !diag.clean ||
-                      (stage === "ready" && !!diag.issues.length),
-                  )}
-                </div>
-              )}
-              {stage === "ready" &&
-                button("reset", "撤回待办", false, "", false)}
-            </div>
-          )}
-          {stage === "active" && (
-            <div>
-              <p>
-                分别检查领取与拒赠。还需从实际商品页核对赠品展示、数量变化、整组删除与搭配优惠。
-              </p>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={front}
-                  onChange={(e) => setFront(e.target.checked)}
-                />{" "}
-                已完成页面和购物车人工检查
-              </label>
-              {button(
-                "finish",
-                "完成验收",
-                !front ||
-                  !["yes", "no"].every((k) =>
-                    receipts.some((x) => x.phase === k),
-                  ),
-              )}
-            </div>
-          )}
-          {stage === "done" && (
-            <>
-              <strong>已完成页面和购物车验收</strong>
-              {button("reopen", "重新验收", false, "", false)}
-            </>
-          )}
-        </div>
-        <details
-          className="mg-preview"
-          open={stage === "active" || showCart || undefined}
-        >
+          </section>
+        )}
+        <details className="mg-preview">
           <summary>
             购物车对比与前台预览
             {stage === "active"
@@ -1250,7 +1438,8 @@ function Detail({
                   ? "Shopify 读取 · " + when(f.at)
                   : "无法读取当前设置"}
             </small>
-            {["todo", "prepared"].includes(stage) &&
+            {!checking &&
+              ["todo", "prepared"].includes(stage) &&
               button("cart", "检查旧购物车", !f || !diag?.intact, "old", false)}
             {stage === "active" && (
               <div className="mg-row">
@@ -1292,6 +1481,7 @@ function Detail({
               {id}。 本页只处理赠品。主品条码和库存由原 PK 功能另行交接。
             </p>
             {stage === "prepared" &&
+              diag?.intact &&
               !receipts.some((r) => r.phase === "old") && (
                 <div className="mg-warn">
                   建议在旧赠送停止前检查原购物车，留作对照。
@@ -1336,7 +1526,7 @@ function Detail({
           </>,
         )}
         {box(
-          "分派与交接记录",
+          "更多操作 · 分派、记录与撤回",
           <>
             <div className="mg-row">
               {actor.admin ? (
@@ -1374,6 +1564,12 @@ function Detail({
               />
             </label>
             {button("note", "保存交接记录", false, "", false)}
+            {["prepared", "ready"].includes(stage) && (
+              <p>
+                {button("reset", "撤回待办", false, "", false)}
+                　仅撤回待办，不恢复手动修改的旧设置。
+              </p>
+            )}
             {receipts.map((b) => (
               <details key={b.phase + b.n}>
                 <summary>

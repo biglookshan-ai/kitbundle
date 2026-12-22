@@ -87,6 +87,8 @@ export type Stage =
   | "active"
   | "done";
 export type Job = {
+  selectedGifts?: string[];
+  repair?: boolean;
   draft?: GiftCampaign;
   stage: Stage;
   owner?: Person;
@@ -111,7 +113,7 @@ export type RecordView = {
 };
 export const labels: Record<Stage, string> = {
   todo: "待检查",
-  prepared: "待核对赠品",
+  prepared: "待检查旧设置",
   ready: "待启用",
   publishing: "待确认同步",
   active: "待验收",
@@ -129,6 +131,9 @@ export const appLink = store + "/apps/bundles";
 export const actions = {
   assign: "分派",
   note: "记录调整",
+  start: "保存方案并检查旧购物车",
+  repair: "标记待修复",
+  activate: "确认并启用赠品",
   prepare: "生成赠品待办",
   review: "核对赠品交接",
   publish: "启用 Free Gift",
@@ -417,4 +422,48 @@ export function signature(row: Row, f: Facts) {
     ],
     canonical,
   );
+}
+
+// Only reassign complete component lines. Quantities and allowed IDs always
+// come from the original composition, never from client-supplied products.
+export function withGifts(base: Row, selected?: string[]): Row {
+  if (!selected) return base;
+  const all = [...base.paid, ...base.free];
+  const ids = new Set(selected);
+  if (
+    !base.paid.length ||
+    base.giftSets?.length ||
+    !ids.size ||
+    ids.size !== selected.length ||
+    ids.size >= all.length ||
+    new Set(all.map((x) => x.id)).size !== all.length ||
+    selected.some((id) => !all.some((x) => x.id === id))
+  )
+    throw Error("请从原 PK 中选择赠品，并至少保留一件主品。");
+  return {
+    ...base,
+    paid: all.filter((x) => !ids.has(x.id)),
+    free: all.filter((x) => ids.has(x.id)),
+  };
+}
+
+export function difference(
+  row: Row,
+  f: Facts,
+  catalog: Record<string, Product>,
+) {
+  if (batchOf(row) !== "kit") return "";
+  const actual = f.products[row.id].old;
+  const qty = (parts: Part[], id: string) =>
+    parts.filter((x) => x.id === id).reduce((n, x) => n + x.q, 0);
+  return [...new Set([...row.paid, ...actual].map((x) => x.id))]
+    .flatMap((id) => {
+      const expected = qty(row.paid, id),
+        seen = qty(actual, id);
+      if (seen === expected) return [];
+      const code = catalog[id]?.code || id;
+      if (!expected) return [code + " 仍有 " + seen + " 件，应移出"];
+      return [code + " 应保留 " + expected + " 件，当前 " + seen + " 件"];
+    })
+    .join("；");
 }

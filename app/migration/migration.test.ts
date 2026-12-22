@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { canAccess, pageForPath, type WorkspaceActor } from "../team/policy";
 import {
+  withGifts,
+  difference,
   legacyLink,
   campaignLink,
   signature,
@@ -313,5 +315,108 @@ describe("isolated cart readback", () => {
       "/cart/clear.js",
       "/cart.js",
     ]);
+  });
+});
+
+describe("storefront cart cookies", () => {
+  it.each(["raw", "getSetCookie"])(
+    "keeps isolated cart cookies with %s headers",
+    async (method) => {
+      const calls: string[] = [];
+      const cookie = [
+        "cart=test=key; Path=/; HttpOnly",
+        "region=GB; Expires=Wed, 21 Oct 2037 07:28:00 GMT",
+      ];
+      const transport: typeof fetch = async (_, init) => {
+        calls.push(new Headers(init?.headers).get("Cookie") || "");
+        const lines =
+          calls.length === 3
+            ? [
+                {
+                  variant_id: 1,
+                  quantity: 1,
+                  final_line_price: 1000,
+                  product_title: "lens",
+                },
+              ]
+            : [];
+        return {
+          ok: true,
+          status: 200,
+          headers:
+            method === "raw"
+              ? {
+                  raw: () =>
+                    calls.length === 2 ? { "set-cookie": cookie } : {},
+                }
+              : { getSetCookie: () => (calls.length === 2 ? cookie : []) },
+          json: async () => ({
+            items: lines,
+            currency: "GBP",
+            total_price: 1000,
+          }),
+        } as unknown as Response;
+      };
+      expect((await cartCheck(row, before(), "old", 1, transport)).total).toBe(
+        1000,
+      );
+      expect(calls).toEqual([
+        "",
+        "",
+        "cart=test=key; region=GB",
+        "cart=test=key; region=GB",
+        "cart=test=key; region=GB",
+      ]);
+    },
+  );
+  it("explains a failed read without exposing an internal error", async () => {
+    await expect(
+      cartCheck(row, before(), "old", 1, async () => {
+        throw Error("private error");
+      }),
+    ).rejects.toThrow("读取购物车时连接店铺失败");
+  });
+});
+
+describe("PK gift selection and exact handoff", () => {
+  const kit = rows.find((r) => products[r.id].code === "PK3130")!;
+  it("defaults to the case and only moves selected original lines", () => {
+    expect(withGifts(kit)).toBe(kit);
+    expect(kit.free.map((x) => products[x.id].code)).toEqual(["534593"]);
+    const adjusted = withGifts(kit, [kit.paid[0].id]);
+    expect(adjusted.free).toEqual([kit.paid[0]]);
+    expect(adjusted.paid).toContainEqual(kit.free[0]);
+    expect(kit.paid).toHaveLength(3);
+    for (const invalid of [
+      [],
+      ["999"],
+      [kit.paid[0].id, kit.paid[0].id],
+      [...kit.paid, ...kit.free].map((x) => x.id),
+    ]) {
+      expect(() => withGifts(kit, invalid)).toThrow();
+    }
+    const multi = rows.find((r) => r.free.some((x) => x.q > 1))!;
+    if (multi.paid.length)
+      expect(
+        withGifts(
+          multi,
+          multi.free.map((x) => x.id),
+        ).free,
+      ).toEqual(multi.free);
+  });
+  it("reports missing paid items, leftover gifts and wrong quantities before activation", () => {
+    const f = before();
+    f.products[kit.id] = {
+      ...part(kit.id),
+      old: [...kit.paid.slice(1), ...kit.free],
+    };
+    const job = { stage: "prepared" as const, before: structuredClone(f) };
+    expect(() => requireClean(kit, job, f, false)).toThrow(/539045.*534593/);
+    f.products[kit.id].old = [...kit.paid].reverse();
+    expect(difference(kit, f, products)).toBe("");
+    f.products[kit.id].old[0] = { ...kit.paid[2], q: 2 };
+    expect(difference(kit, f, products)).toContain(
+      "539051 应保留 1 件，当前 2 件",
+    );
   });
 });

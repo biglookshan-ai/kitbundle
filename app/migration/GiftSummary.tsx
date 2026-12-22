@@ -1,50 +1,44 @@
 import { batchOf, targetCode } from "./grouping";
-import { type Facts, type Job, type Product, type Row, store } from "./model";
+import {
+  type Facts,
+  type Job,
+  type Part,
+  type Product,
+  type Row,
+  store,
+  shape,
+} from "./model";
 
 export function GiftSummary({
   row,
+  base = row,
   products,
   facts,
   job,
   clean,
   demo,
+  editing = false,
+  onChange,
+  manual = false,
 }: {
   row: Row;
+  base?: Row;
   products: Record<string, Product>;
   facts: Facts | null;
   job: Job;
   clean: boolean;
   demo?: boolean;
+  editing?: boolean;
+  onChange?: (id: string) => void;
+  manual?: boolean;
 }) {
   const kind = batchOf(row),
-    original = products[row.id].code,
+    original = products[row.id],
     target = targetCode(row, products);
-  const paid = row.paid.reduce((n, p) => n + p.q, 0);
-  const show = (parts: { id: string; q?: number }[]) =>
-    parts
-      .map(
-        (g) => (products[g.id]?.code || "待核对") + " × " + (g.q ?? "待核对"),
-      )
-      .join("、");
-  const set = row.giftSets?.[0],
-    stage = job.stage;
-  const gifts =
-    job.draft?.giftProducts.map((g) => ({
-      id: g.variantIds?.[0]?.split("/").pop() || "",
-      q: g.qty,
-    })) ?? row.free;
-  const state =
-    stage === "publishing"
-      ? "同步待核实"
-      : stage === "active" || stage === "done"
-        ? demo
-          ? "模拟启用"
-          : "已启用"
-        : job.draft
-          ? "待办 · 未启用"
-          : "预览 · 未生成";
-  const verified = stage !== "todo" && stage !== "prepared";
-  const settled = verified || (kind !== "plain" && clean);
+  const active = job.stage === "active" || job.stage === "done";
+  const before = job.before ?? facts;
+  const parts = [...base.paid, ...base.free];
+  const gifts = new Set(row.free.map((p) => p.id));
   const deals = facts?.entries
     .filter(
       (e) =>
@@ -53,146 +47,173 @@ export function GiftSummary({
     )
     .map((e) => e.pct + "%")
     .join("、");
+  const money = (x: number) =>
+    "£" +
+    (x / 100).toLocaleString("en-GB", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  function line(p: Part, old: boolean) {
+    const v = (old ? before : facts)?.products[p.id],
+      info = v ?? products[p.id];
+    const gift = gifts.has(p.id);
+    const name =
+      info.title +
+      (info.variant === "Default Title" ? "" : " · " + info.variant);
+    return (
+      <div className={"mg-piece" + (gift ? " free" : "")} key={p.id}>
+        {v?.image && (
+          <img
+            alt=""
+            src={v.image}
+            loading="lazy"
+            onError={(e) => {
+              e.currentTarget.hidden = true;
+            }}
+          />
+        )}
+        <div>
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href={store + "/products/" + info.product + "/variants/" + p.id}
+          >
+            {info.code || info.sku} × {p.q}
+          </a>
+          <span>{name}</span>
+        </div>
+        {editing && old ? (
+          <label>
+            <input
+              type="checkbox"
+              aria-label={"赠品 " + info.code}
+              checked={gift}
+              onChange={() => onChange?.(p.id)}
+            />
+            赠品
+          </label>
+        ) : (
+          <small>
+            {old ? (gift ? "赠品" : "付费") : gift ? "FREE" : "保留"}
+            {!old && gift && v && <span>库存 {v.qty}</span>}
+          </small>
+        )}
+      </div>
+    );
+  }
+  const code = (p: Part) => products[p.id].code + " × " + p.q;
+  const known = before?.products[row.id]?.old;
+  const mismatch = base.paid.length && known && shape(known) !== shape(parts);
+  const changes = mismatch && !job.before && !clean;
   return (
     <>
       <div className="mg-pair mg-compare">
         <section className="mg-panel">
           <div className="mg-bar">
-            改前<em>原记录</em>
+            改前
+            <em>
+              {job.before
+                ? "原记录"
+                : known && base.paid.length && shape(known) === shape(parts)
+                  ? "当前组成"
+                  : "清单记录"}
+            </em>
           </div>
           <strong>
-            {original} · {kind === "plain" ? "单品" : "套装"}
+            {original.code} ·{" "}
+            {base.paid.length ? "PK 内全部组件" : "原有 Barcode"}
           </strong>
-          {kind === "plain" ? (
-            <p>
-              未匹配到主品的旧设置。
-              {set
-                ? "赠品组合 " + set.code + " 含以下单件。"
-                : "原赠送方式需核实。"}
-            </p>
-          ) : (
-            <p>PK 内含 {paid} 件付费组件和赠品，预计购物车只显示主品。</p>
+          {editing && <small>勾选要送的组件，未勾选的留在套装内。</small>}
+          {!base.paid.length && (
+            <small>以下为清单赠品，需核对原包装及线下赠送。</small>
           )}
-          <div className="mg-before">
-            {kind === "plain" ? "原清单赠品" : "PK 内赠品"}
-            <b>{show(row.free)}</b>
-          </div>
-          {row.giftSets?.map((g, i) => (
+          {changes && (
+            <div className="mg-warn">
+              现有组成与清单不同，请先核对。当前实际组件为{" "}
+              {known?.length
+                ? known
+                    .map(
+                      (p) =>
+                        (facts?.products[p.id]?.code ||
+                          products[p.id]?.code ||
+                          p.id) +
+                        " × " +
+                        p.q,
+                    )
+                    .join("、")
+                : "空"}
+              。
+            </div>
+          )}
+          {parts.map((p) => line(p, true))}
+          {base.giftSets?.map((g) => (
             <a
               key={g.id}
+              target="_blank"
+              rel="noreferrer"
               href={
                 "https://www.cinegearpro.co.uk/products/" +
                 g.handle +
                 "?variant=" +
                 g.id
               }
-              target="_blank"
-              rel="noreferrer"
             >
-              {i ? "同编号另一页" : "指定组合页"} · {g.code}{" "}
-              {facts?.setChecks?.[g.id] ? "✓" : "待核"} ↗
+              {g.code} · 保留零售组合 ↗
             </a>
           ))}
+          <div className="mg-cart-summary">
+            <small>购物车预览 · 1 件</small>
+            <div>
+              {original.code}
+              <b>{money(before?.products[row.id]?.price ?? original.price)}</b>
+            </div>
+            <small>
+              {base.paid.length ? "只显示套装，无法拒赠。" : "原赠品不单列。"}
+            </small>
+          </div>
         </section>
         <section className="mg-panel new" id="mg-config" tabIndex={-1}>
           <div className="mg-bar">
-            改后<em>{state}</em>
+            改后
+            <em>
+              {job.stage === "publishing"
+                ? "待核实"
+                : active
+                  ? demo
+                    ? "模拟启用"
+                    : "已启用"
+                  : manual
+                    ? "手动调整"
+                    : job.draft
+                      ? "已保存 · 未启用"
+                      : "系统建议"}
+            </em>
           </div>
           <strong>
             {kind === "single"
               ? (clean ? "主品 Barcode · " : "候选 Barcode · ") + target
               : target + " · " + (kind === "kit" ? "保留 PK" : "条码不变")}
           </strong>
-          {kind === "kit" && <p>保留 {show(row.paid)}</p>}
-          {kind === "single" && (
-            <p>
-              {clean
-                ? "已核实本款唯一持有该条码。"
-                : "仅保留单件主品，须由原 PK 功能完成转码。"}
-            </p>
-          )}
-          <div className="mg-before">
-            Free Gift · 每件主品另送<b>{show(gifts)}</b>
-          </div>
-          <small>
-            只限本款，可选 No thanks 拒绝整组。
-            {deals ? "现有搭配优惠 " + deals + "。" : ""}
-          </small>
-        </section>
-      </div>
-      <div className="mg-changes">
-        <h3>{settled ? "独立赠品" : "需要修改"}</h3>
-        {settled ? (
-          <p>
-            {verified
-              ? "已确认原赠送交接。"
-              : "已核实旧组合不含赠品，无需重复移除。"}
-          </p>
-        ) : (
-          <p>
-            {kind === "kit"
-              ? "在旧设置中只移出下列赠品，保留整个付费套装和原 PK。"
-              : kind === "plain"
-                ? set
-                  ? "将 " + set.code + " 拆成以下单件赠送，保留零售组合。"
-                  : "保留主品条码，核对包装并停止原来的赠送流程。"
-                : "先拆出下列赠品，由原 PK 功能交接库存和条码。本页只设置赠品。"}
-            {kind === "plain" && set ? "请先确认包装和仓库不会重复送。" : ""}
-          </p>
-        )}
-        {gifts.map((g, i) => {
-          const item = products[g.id],
-            actual = facts?.products[g.id],
-            v = actual || item;
-          if (!v || !item)
-            return (
-              <div key={i} className="mg-warn">
-                待办中的赠品款式 {g.id} 需核实
-              </div>
-            );
-          return (
-            <div className="mg-gift-line" key={g.id}>
-              {actual?.image ? (
-                <img alt="" src={actual.image} loading="lazy" />
-              ) : (
-                <span />
-              )}
-              <div>
-                <b>{v.title}</b>
-                {v.variant !== "Default Title" && " · " + v.variant}
-                <small className="mg-gift-meta">
-                  <a
-                    target="_blank"
-                    rel="noreferrer"
-                    href={
-                      "https://www.cinegearpro.co.uk/products/" +
-                      v.handle +
-                      "?variant=" +
-                      v.id
-                    }
-                  >
-                    {item.code} ↗
-                  </a>
-                  　
-                  <a
-                    target="_blank"
-                    rel="noreferrer"
-                    href={
-                      store + "/products/" + v.product + "/variants/" + v.id
-                    }
-                  >
-                    后台链接 ↗
-                  </a>
-                  {actual && actual.code !== item.code
-                    ? "　当前条码 " + (actual.code || "空")
-                    : ""}
-                  <span>库存 {actual?.qty ?? "待查"}</span>
-                </small>
-              </div>
-              <strong>FREE × {g.q}</strong>
+          {row.paid.map((p) => line(p, false))}
+          <b className="mg-free-label">Free Gift · 每件主品另送</b>
+          {row.free.map((p) => line(p, false))}
+          <div className="mg-cart-summary">
+            <small>购物车预览 · 1 件</small>
+            <div>
+              {target}
+              <b>{money(facts?.products[row.id]?.price ?? original.price)}</b>
             </div>
-          );
-        })}
+            {row.free.map((p) => (
+              <div key={p.id}>
+                {code(p)}
+                <b>FREE</b>
+              </div>
+            ))}
+            <small>
+              No thanks 只加主品。{deals ? "现有搭配优惠 " + deals + "。" : ""}
+            </small>
+          </div>
+        </section>
       </div>
     </>
   );

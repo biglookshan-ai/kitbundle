@@ -86,7 +86,7 @@ export function verifyGiftSet(
   }
 }
 function decode(data: Nodes, ids: string[], row: Row): Facts {
-  const count = 1 + row.free.length;
+  const count = 1 + row.free.length + row.paid.length;
   const products: Facts["products"] = {};
   for (const [i, v] of data.nodes.slice(0, count).entries()) {
     if (
@@ -153,7 +153,9 @@ function decode(data: Nodes, ids: string[], row: Row): Facts {
   };
 }
 const variantIds = (row: Row) =>
-  [row, ...row.free, ...(row.giftSets || [])].map((x) => gid(x.id));
+  [row, ...row.free, ...row.paid, ...(row.giftSets || [])].map((x) =>
+    gid(x.id),
+  );
 export async function inspect(admin: CatalogAdmin, row: Row): Promise<Facts> {
   const ids = variantIds(row);
   const f = decode(await readNodes(admin, ids), ids, row);

@@ -20,16 +20,19 @@ function summary(code: string, clean = false, stage: Stage = "todo") {
 describe("staff migration comparison", () => {
   it("keeps the paid kit separate from each free barcode", () => {
     const view = summary("PK2211");
-    expect(view).toContain("保留 535661 × 1、534797 × 1、535681 × 1");
-    expect(view).toContain("533558 × 1、538797 × 2");
-    expect(view).toContain("只移出下列赠品");
+    for (const code of ["535661", "534797", "535681", "533558"])
+      expect(view).toContain(code + " × 1");
+    expect(view).toContain("538797 × 2");
+    expect(view).toContain("购物车预览");
+    expect(view).not.toContain("只移出下列赠品");
     expect(summary("PK2211", true, "prepared")).not.toContain("只移出下列赠品");
     expect(summary("PK2211", true, "done")).not.toContain("需要修改");
   });
   it("retains the original main barcode and keeps both retail pages separate", () => {
     const view = summary("534721", true);
     expect(view).toContain("534721 · 条码不变");
-    expect(view).toContain("534794 × 1、534795 × 1");
+    expect(view).toContain("534794 × 1");
+    expect(view).toContain("534795 × 1");
     expect(view).toContain("保留零售组合");
     expect(view).toContain("variant=40075616780367");
     expect(view).toContain("variant=40075606851663");

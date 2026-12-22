@@ -66,6 +66,15 @@ export function compareCart(
     })),
   };
 }
+// remix-serve uses Web Fetch headers when singleFetch is off. Read each
+// cookie separately: Expires may itself contain commas.
+function responseCookies(headers: Headers) {
+  const h = headers as Headers & { raw?: () => Record<string, string[]> };
+  if (typeof h.getSetCookie === "function") return h.getSetCookie();
+  if (typeof h.raw === "function") return h.raw()["set-cookie"] ?? [];
+  if (!h.has("set-cookie")) return [];
+  throw Error("无法读取独立购物车会话，请联系管理员。");
+}
 // Never forward the staff browser's cookies, session or token.
 export async function cartCheck(
   row: Row,
@@ -76,6 +85,12 @@ export async function cartCheck(
 ) {
   const jar = new Map<string, string>();
   async function call(path: string, data?: unknown) {
+    const step =
+      path === "/cart/add.js"
+        ? "加入购物车"
+        : path === "/cart/clear.js"
+          ? "清空购物车"
+          : "读取购物车";
     const resp = await transport(origin + path, {
       redirect: "error",
       signal: AbortSignal.timeout(12000),
@@ -87,14 +102,24 @@ export async function cartCheck(
         Cookie: [...jar].map(([k, v]) => k + "=" + v).join("; "),
       },
       body: data ? JSON.stringify(data) : undefined,
+    }).catch(() => {
+      throw Error(step + "时连接店铺失败，请重试。");
     });
-    for (const line of resp.headers.getSetCookie()) {
+    for (const line of responseCookies(resp.headers)) {
       const pair = line.split(";")[0],
         i = pair.indexOf("=");
       if (i > 0) jar.set(pair.slice(0, i), pair.slice(i + 1));
     }
-    if (!resp.ok) throw Error("购物车接口返回 " + resp.status);
-    return (await resp.json()) as Cart;
+    if (!resp.ok)
+      throw Error(
+        resp.status === 422
+          ? "无法加入购物车，请核对所选数量和可售库存。"
+          : step + "失败（" + resp.status + "），请重试。",
+      );
+    const dataOut = await resp.json().catch(() => null);
+    if (!Array.isArray(dataOut?.items))
+      throw Error(step + "未收到商品明细，请重试。");
+    return dataOut as Cart;
   }
   const first = await call("/cart.js");
   if (first.currency !== "GBP" || first.items.length)
@@ -120,7 +145,10 @@ export async function cartCheck(
   ];
   try {
     await call("/cart/add.js", { items });
-    return compareCart(row, f, phase, n, await call("/cart.js"));
+    const current = await call("/cart.js");
+    if (!current.items.length)
+      throw Error("未读到刚加入的商品，请重试独立购物车检查。");
+    return compareCart(row, f, phase, n, current);
   } finally {
     let empty = false;
     for (let i = 0; i < 2 && !empty; i++)

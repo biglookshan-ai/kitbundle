@@ -10,6 +10,9 @@ import {
 } from "../models/gift-campaign.server";
 import {
   actions,
+  withGifts,
+  difference,
+  shape,
   blank,
   shop,
   diagnosis,
@@ -73,8 +76,22 @@ export async function team(): Promise<Person[]> {
 }
 export function requireClean(row: Row, job: Job, f: Facts, after: boolean) {
   const diag = diagnosis(row, f, products, after);
+  const diff = difference(row, f, products);
+  if (diff) throw Error("旧设置未通过。" + diff + "。请修改旧设置后再检查。");
   if (diag.issues.length) throw Error(diag.issues.join("，"));
   if (!diag.clean) throw Error(diag.handoff);
+  for (const part of row.paid) {
+    const before = job.before?.products[part.id],
+      current = f.products[part.id];
+    if (row.paid.length === 1 && part.q === 1) continue; // ownership is checked separately after re-keying
+    if (
+      before &&
+      (!current ||
+        before.code !== current.code ||
+        before.product !== current.product)
+    )
+      throw Error("保留的组件已变化，请核对 " + before.code);
+  }
   if (!job.before || signature(row, job.before) !== signature(row, f))
     throw Error("价格、商品身份或原有优惠有变化，请重新核对转换前快照。");
 }
@@ -165,19 +182,44 @@ export async function operate({
       job = { owner: job.owner, note: job.note, stage: "todo" };
       return write("succeeded", "已撤回赠品待办，未更改原组合。");
     }
+    if (intent === "repair" && ["active", "done"].includes(job.stage)) {
+      job.stage = "active";
+      job.repair = true;
+      job.receipts = job.receipts?.filter((r) => r.phase === "old");
+      return write("succeeded", "待修复，现有活动仍在运行。");
+    }
+    const starting =
+      intent === "start" && ["todo", "prepared"].includes(job.stage);
+    const base = row;
+    const selection =
+      starting && base.paid.length
+        ? form.getAll("gift").map(String)
+        : job.selectedGifts;
+    row = withGifts(base, selection);
     const f = await inspect(admin, row);
     const d = diagnosis(row, f, products);
     job.owner ??= actorRef;
-    if (intent === "prepare" && job.stage === "todo") {
+    if ((intent === "prepare" && job.stage === "todo") || starting) {
+      if (!d.intact && (job.stage === "prepared" || !d.clean))
+        throw Error("旧设置已变化，不能改选赠品。请核对原 PK 组成。");
+      if (starting && !d.intact && shape(base.free) !== shape(row.free))
+        throw Error("原 PK 组成已改变，不能重新指定赠品。");
       if (d.issues.length)
         throw Error(
           d.issues.join("，") || "旧组成已变，不能依据过期清单建配置",
         );
       if (await getCampaign(shop, campId(id)))
         throw Error("存在同编号活动，请检查历史");
+      // Only an individual start tests a separate anonymous cart.
+      // A batch can still prepare drafts without sending storefront traffic.
+      if (intent === "start" && d.intact) {
+        job.receipts = [await cartCheck(row, f, "old", 1)];
+      }
+      job.lastError = undefined;
       // Staged configurations are not ordinary campaigns: no sync or generic publish button yet.
       job = {
         ...job,
+        selectedGifts: selection,
         draft: { ...makeCampaign(row, f), enabled: false, draft: true },
         stage: "prepared",
         before: f,
@@ -186,16 +228,33 @@ export async function operate({
       };
       return write("succeeded", "已生成独立条码赠品配置，未改动原组合");
     }
-    if (intent === "review" && ["prepared", "ready"].includes(job.stage)) {
+    const activate =
+      intent === "activate" && ["prepared", "ready"].includes(job.stage);
+    if (
+      activate &&
+      (form.get("accept") !== "apply" ||
+        !job.draft ||
+        !job.before ||
+        form.get("plan") !== shape(row.free))
+    )
+      throw Error("方案已变化，请重新核对改后内容。");
+    if (
+      activate ||
+      (intent === "review" && ["prepared", "ready"].includes(job.stage))
+    ) {
       requireClean(row, job, f, false);
-      if (form.get("inventory") !== "yes" || form.get("content") !== "yes")
+      if (
+        !activate &&
+        (form.get("inventory") !== "yes" || form.get("content") !== "yes")
+      )
         throw Error("请核实赠品条码、每件数量及旧赠送是否停止");
       job.ready = f;
       job.stage = "ready";
-      return write("succeeded", "已核对独立赠品、数量及旧赠送交接。" + note);
+      if (!activate)
+        return write("succeeded", "已核对独立赠品、数量及旧赠送交接。" + note);
     }
     if (
-      (intent === "publish" && job.stage === "ready") ||
+      ((intent === "publish" || activate) && job.stage === "ready") ||
       (intent === "retry" && job.stage === "publishing")
     ) {
       if (
@@ -204,8 +263,7 @@ export async function operate({
       )
         throw Error("需要赠品编辑权限和正确的款式确认码");
       const exists = await getCampaign(shop, campId(id));
-      if (intent === "publish" && exists)
-        throw Error("活动编号已被占用，未覆盖");
+      if (intent !== "retry" && exists) throw Error("活动编号已被占用，未覆盖");
       if (!exists) {
         requireClean(row, job, f, false);
         const can = await gate();
@@ -274,7 +332,10 @@ export async function operate({
         n = Number(form.get("n"));
       if (
         ![1, 2].includes(n) ||
-        (phase !== "old" && phase !== "yes" && phase !== "no")
+        (phase !== "old" &&
+          phase !== "yes" &&
+          phase !== "no" &&
+          phase !== "both")
       )
         throw Error("无效购物车检查");
       if (phase === "old") {
@@ -292,26 +353,51 @@ export async function operate({
         if (job.stage !== "active") throw Error("新活动未通过回读");
         requireClean(row, job, f, true);
       }
+      const tests =
+        phase === "both" ? (["yes", "no"] as const) : ([phase] as const);
       job.receipts = (job.receipts || []).filter(
-        (x) => x.n !== n || x.phase !== phase,
+        (x) => x.n !== n || !tests.some((t) => t === x.phase),
       );
       try {
-        job.receipts.push(await cartCheck(row, f, phase, n));
+        for (const test of tests) {
+          job.receipts.push(await cartCheck(row, f, test, n));
+        }
         job.lastError = undefined;
       } catch (e) {
         job.lastError = friendly(e);
         await write("failed", job.lastError);
         throw e;
       }
-      return write("succeeded", phase + " ×" + n + " 已核对并清空");
+      return write(
+        "succeeded",
+        { old: "旧购物车", yes: "领取", no: "拒赠", both: "领取及拒赠" }[
+          phase
+        ] +
+          " ×" +
+          n +
+          " 已核对并清空",
+      );
     }
     if (intent === "finish" && job.stage === "active") {
       requireClean(row, job, f, true);
-      if (
-        form.get("front") !== "yes" ||
-        !["yes", "no"].every((k) => job.receipts?.some((x) => x.phase === k))
-      )
-        throw Error("请先核对商品页，并完成领取和拒赠两种实车检查");
+      if (form.get("front") !== "yes") throw Error("请先核对前台和后台。");
+      // Both decisions must pass on the current configuration, not old receipts.
+      job.receipts = (job.receipts || []).filter(
+        (x) => x.phase === "old" || x.n !== 1,
+      );
+      try {
+        for (const test of ["yes", "no"] as const) {
+          job.receipts.push(await cartCheck(row, f, test, 1));
+        }
+        requireClean(row, job, await inspect(admin, row), true);
+        job.lastError = undefined;
+        job.repair = false;
+      } catch (e) {
+        job.repair = true;
+        job.lastError = "购物车或活动复查未通过。" + friendly(e);
+        await write("failed", job.lastError);
+        throw Error(job.lastError);
+      }
       job.stage = "done";
       return write("succeeded", "已验收商品页和购物车。" + note);
     }

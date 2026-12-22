@@ -28,7 +28,13 @@ import {
   operate,
   messageFor,
 } from "../migration/workflow.server";
-import { blank, shop, type Person, type Facts } from "../migration/model";
+import {
+  withGifts,
+  blank,
+  shop,
+  type Person,
+  type Facts,
+} from "../migration/model";
 import { batchRows, batches, sameBatch } from "../migration/grouping";
 import { Board } from "../migration/Board";
 import styles from "../migration/board.css?url";
@@ -69,7 +75,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let facts: Facts | null = null,
     error = "";
   try {
-    facts = await inspect(admin, row);
+    facts = await inspect(
+      admin,
+      withGifts(row, current[id]?.job.selectedGifts),
+    );
   } catch (e) {
     error = messageFor(e);
   }
