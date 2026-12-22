@@ -1,3 +1,10 @@
+## 2026-12-22 · 团队登录页更新
+
+- **状态** [KitBundle 登录页](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration) 已上线，后台版本 kitbundle-staff-login-20261222-r1。
+- **进度** 登录页视觉及适配完成。保留英文默认界面，右上角可切换简体中文。登录按钮保留安全的商品回跳地址。未调整飞书认证、员工权限、赠品活动或 Shopify 扩展。
+- **最近完成** 93 项应用测试、类型检查、登录页 lint 和生产构建通过。浏览器验证 320、390、720、768、1230 像素、切换语言、四种错误提示、关闭登录和回跳地址。正式回读页面、样式、镜头线稿及脚本并逐项比对，未以员工身份重新授权。[截图及回退记录](docs/releases/2026-12-22-staff-login/README.md)
+- **下一步** 沿用现有公司账号登录和赠品转换验收流程。
+
 ## 2026-12-22 · 赠品转换已上线
 
 - **状态** [正式入口](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration) 已生效，使用公司飞书登录。未调整人员权限，未修改旧设置、条码、库存或商品活动。

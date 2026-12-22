@@ -1,0 +1,234 @@
+body {
+  margin: 0;
+}
+.staff-login {
+  --pine: #08664f;
+  --ink: #11262a;
+  font:
+    15px/1.55 Inter,
+    system-ui,
+    -apple-system,
+    "PingFang SC",
+    "Microsoft Yahei",
+    sans-serif;
+  background:
+    radial-gradient(ellipse at 18% 12%, #e7f2ef, transparent 66%), #f4f6f7;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  padding: clamp(18px, 4vw, 48px);
+  min-height: 100vh;
+  min-height: 100svh;
+}
+.staff-login,
+.staff-login * {
+  box-sizing: border-box;
+}
+.staff-shell {
+  width: min(100%, 908px);
+  display: grid;
+  grid-template-columns: 44% minmax(0, 1fr);
+  background: white;
+  overflow: hidden;
+  border-radius: 24px;
+  box-shadow:
+    0 24px 70px -22px #0b382d38,
+    0 2px 8px #0a353410,
+    0 0 0 1px #0c3b3110;
+}
+.staff-art {
+  background:
+    url("./staff-optics.svg") center/contain no-repeat,
+    radial-gradient(ellipse at 20% 15%, #18574e 0%, #0b3534 45%, #071e24 100%);
+  color: #fff;
+  padding: 32px;
+}
+.staff-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 760;
+  letter-spacing: 0.6px;
+  font-size: 16px;
+  line-height: 1;
+}
+.staff-wordmark svg,
+.staff-wordmark b {
+  color: #96edd0;
+}
+.staff-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 488px;
+  padding: 26px clamp(38px, 5.6vw, 62px) 32px;
+  gap: 26px;
+}
+.staff-content svg {
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.staff-lang,
+.staff-note,
+.staff-continue,
+.staff-symbol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.staff-lang {
+  color: #506368;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  align-self: flex-end;
+  margin-right: -12px;
+  cursor: pointer;
+}
+.staff-lang:hover {
+  background: #eff7f4;
+  color: var(--pine);
+}
+.staff-body {
+  margin: auto 0;
+}
+.staff-symbol {
+  color: var(--pine);
+  width: 52px;
+  height: 52px;
+  justify-content: center;
+  border-radius: 14px;
+  background: #e5f5ee;
+}
+.staff-login h1 {
+  font-size: clamp(34px, 4vw, 42px);
+  font-weight: 700;
+  letter-spacing: -1.15px;
+  line-height: 1.16;
+  margin: 18px 0 12px;
+}
+.staff-login p {
+  margin: 0;
+  color: #52636a;
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.staff-login a.staff-continue {
+  color: white;
+  text-decoration: none;
+  background: var(--pine);
+  padding: 14px 20px;
+  margin: 28px 0 0;
+  font-weight: 600;
+  font-size: 16px;
+  border-radius: 11px;
+  justify-content: center;
+  gap: 12px;
+  box-shadow:
+    0 3px 7px #1858451c,
+    inset 0 1px #ffffff20;
+  transition: background 0.15s;
+}
+.staff-login a.staff-continue:hover {
+  background: #07523f;
+}
+.staff-login a.staff-continue:active {
+  background: #033e31;
+}
+.staff-login :is(a, button):focus-visible {
+  outline: 3px solid #0b9080;
+  outline-offset: 4px;
+}
+.staff-note {
+  border-top: 1px solid #e6ebec;
+  padding-top: 20px;
+  color: #64747a;
+  font-size: 13px;
+}
+.staff-alert {
+  margin-top: 18px;
+  padding: 12px 14px;
+  background: #fff6e6;
+  border: 1px solid #f4dbac;
+  color: #804609;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.staff-login .staff-alert + a.staff-continue {
+  margin-top: 14px;
+}
+@media (max-width: 720px) {
+  .staff-shell {
+    width: min(100%, 448px);
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 19px;
+  }
+  .staff-art {
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    min-height: 104px;
+    background-size:
+      148px auto,
+      cover;
+    background-position:
+      right -15px center,
+      center;
+  }
+  .staff-wordmark {
+    font-size: 14px;
+    gap: 6px;
+    letter-spacing: 0.35px;
+  }
+  .staff-wordmark svg {
+    width: 24px;
+  }
+  .staff-content {
+    padding: 14px clamp(22px, 7vw, 36px) 26px;
+    gap: 24px;
+    min-height: 0;
+  }
+  .staff-lang {
+    margin-bottom: -64px;
+    z-index: 1;
+    min-height: 40px;
+  }
+  .staff-symbol {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .staff-symbol svg {
+    width: 27px;
+  }
+  .staff-login h1 {
+    margin: 16px 0 10px;
+  }
+  .staff-login p {
+    font-size: 15px;
+  }
+  .staff-note {
+    font-size: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .staff-art {
+    background-size:
+      118px auto,
+      cover;
+    background-position:
+      right -20px center,
+      center;
+    min-height: 84px;
+  }
+  .staff-login {
+    padding: 12px;
+  }
+}

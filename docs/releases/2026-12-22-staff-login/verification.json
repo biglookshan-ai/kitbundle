@@ -1,0 +1,15 @@
+{
+  "health": {
+    "ok": true,
+    "build": "kitbundle-staff-login-20261222-r1",
+    "team": true
+  },
+  "loginRedirect": "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration%3Fvariant%3D56002454978938",
+  "assets": {
+    "staff-login-CiDhZcXl.css": "ba90a6c948215dbb48b03f030588abe17dc1127395bfbcc3dde621eb4f97d1f2",
+    "staff-optics-0JHoWjr_.svg": "3d302f9fc8c031c34d64f310c658825cb24f353858d2530e7a4db3db74f81ed8",
+    "staff-login-D-A1ttLE.js": "6f71024a4c3f1f9b9c185fcc01d59ef5374881629be3f72e89456208365d589f"
+  },
+  "previousImage": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:8bfc5ec6ffdea0cf2be9b7e88fef646fba22de65a6e11abe4171cb4d54e42bd5",
+  "image": "harbor.gzg.sealos.run/ns-dzvz8efs/cgp-kitbundle@sha256:9bc8dfd1eb44fd7baf59b463967fe449b32f35467cf9a169de248a51aa28f0d3"
+}

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 488" fill="none">
+  <defs>
+    <linearGradient id="barrel">
+      <stop stop-color="#174842"/><stop offset=".15" stop-color="#103e3c"/>
+      <stop offset=".52" stop-color="#0b292b"/><stop offset=".83" stop-color="#0c2227"/><stop offset="1" stop-color="#16413d"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#75c9ac"/><stop offset=".38" stop-color="#bdfde0"/>
+      <stop offset="1" stop-color="#479a8d"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".3" cy=".1" r=".9">
+      <stop stop-color="#62c5ab" stop-opacity=".7"/><stop offset=".38" stop-color="#185651"/>
+      <stop offset=".8" stop-color="#091f26"/><stop offset="1" stop-color="#22766a"/>
+    </radialGradient>
+    <pattern width="6" height="60" id="grip" patternUnits="userSpaceOnUse">
+      <path d="M1 0v60" stroke="#87e8c8" stroke-width="1.2" opacity=".55"/>
+    </pattern>
+    <path id="curve" d="M-112 0a112 55 0 0 0 224 0"/>
+    <path id="band" d="M-112 0v32a112 55 0 0 0 224 0V0a112 55 0 0 1-224 0Z"/>
+    <g id="knurl">
+      <use href="#band" fill="url(#barrel)"/>
+      <use href="#band" fill="url(#grip)"/>
+      <use href="#curve" transform="translate(0 3)" opacity=".5"/>
+      <use href="#curve" transform="translate(0 29)" opacity=".6"/>
+    </g>
+    <path id="blade" d="M0-64A64 64 0 0 1 45-45L8-22l-18 1Z"/>
+    <path id="ticks" d="M0 0v-12m5 12v-5m5 5v-5m5 5v-5m5 5v-5"/>
+    <path id="cross" d="M-5 0H5M0-5V5"/>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="34" height="34" x="30" y="20">
+      <path stroke="#b1ffe5" stroke-opacity=".09" d="M0 34V0H34"/>
+    </pattern>
+  </defs>
+  <path fill="url(#grid)" d="M0 0h400v488H0z"/>
+  <g stroke="#abf9d7" opacity=".56">
+    <use href="#cross" x="30" y="88"/><use href="#cross" x="370" y="88"/>
+    <use href="#cross" x="30" y="428"/><use href="#cross" x="370" y="428"/>
+  </g>
+  <g transform="translate(198 259) rotate(-30)" stroke="#76bba9" stroke-width="1">
+    <g stroke-dasharray="5 5" opacity=".58" stroke-width=".8">
+      <path d="M0-232V240M-112-179v310M112-179v310M-172 0h355"/>
+      <ellipse rx="142" ry="71" cy="-91"/>
+      <ellipse rx="142" ry="71" cy="96"/>
+    </g>
+    <g opacity=".8" stroke-width=".9">
+      <path d="M-140-92V99m-6-191h15m-15 191h15M-144-88l8-8M-144 103l8-8"/>
+      <path d="M139-81V65m-6-146h12m-12 146h12"/>
+    </g>
+    <g fill="url(#barrel)" stroke="url(#rim)">
+      <path d="M-71 100v32a71 35 0 0 0 142 0v-32"/>
+      <path d="M-82 87v33a82 40 0 0 0 164 0V87"/>
+      <path d="M-96 62v26a96 47 0 0 0 192 0V62"/>
+      <path d="M-109-88V65a109 53.5 0 0 0 218 0V-88Z"/>
+    </g>
+    <path d="M-82 113a82 40 0 0 0 164 0m-164-6a82 40 0 0 0 164 0M-96 84a96 47 0 0 0 192 0" opacity=".6"/>
+    <use href="#curve" transform="translate(0 60) scale(.975)" stroke="#93e6c8" stroke-width="3"/>
+    <use href="#knurl" y="17"/>
+    <use href="#curve" transform="translate(0 8) scale(.975)"/>
+    <g font-family="monospace" fill="#b1edda" font-size="11" stroke="none">
+      <text transform="translate(-86 34) rotate(29)">2.8</text>
+      <text transform="translate(-48 49) rotate(10)">4</text>
+      <text transform="translate(-14 54) rotate(2)">5.6</text>
+      <text transform="translate(32 52) rotate(-9)">8</text>
+      <text transform="translate(62 46) rotate(-22)">11</text>
+      <text transform="translate(88 33) rotate(-34)">16</text>
+    </g>
+    <use href="#curve" transform="translate(0 -18) scale(.975)"/>
+    <path d="M-5 27h10l-5 6Z" fill="#c6ffe6" stroke="none"/>
+    <g stroke="url(#rim)">
+      <use href="#ticks" transform="translate(-95 7) rotate(35)"/>
+      <use href="#ticks" transform="translate(-74 18) rotate(21)"/>
+      <use href="#ticks" transform="translate(-50 26) rotate(12)"/>
+      <use href="#ticks" transform="translate(-25 30) rotate(6)"/>
+      <use href="#ticks" y="31"/>
+      <use href="#ticks" transform="translate(25 30) rotate(-9)"/>
+      <use href="#ticks" transform="translate(50 26) rotate(-17)"/>
+      <use href="#ticks" transform="translate(74 18) rotate(-28)"/>
+    </g>
+    <use href="#knurl" y="-67"/>
+    <use href="#curve" transform="translate(0 -75) scale(.975)" stroke-width="2"/>
+    <ellipse cy="-88" rx="110" ry="54" fill="#0c292c" stroke="url(#rim)" stroke-width="1.6"/>
+    <g transform="translate(0 -88) scale(1 .49)">
+      <g stroke-width="1.6">
+        <circle r="104"/><circle r="100" opacity=".55"/>
+        <circle r="91" stroke="#b1f9e1" stroke-dasharray="2 6" stroke-width="7"/>
+        <circle r="82"/><circle r="76" stroke-width="3"/>
+        <circle r="68" fill="url(#glass)"/>
+      </g>
+      <g stroke="#7fd4b8" fill="#184242" fill-opacity=".52">
+        <use href="#blade"/><use href="#blade" transform="rotate(45)"/><use href="#blade" transform="rotate(90)"/><use href="#blade" transform="rotate(135)"/>
+        <use href="#blade" transform="rotate(180)"/><use href="#blade" transform="rotate(225)"/><use href="#blade" transform="rotate(270)"/><use href="#blade" transform="rotate(315)"/>
+      </g>
+      <circle r="23" fill="#061a22" stroke-width="2"/>
+      <path d="M-51-10Q-46-41-9-52" stroke="#bcffe7" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>
