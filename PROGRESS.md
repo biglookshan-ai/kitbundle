@@ -1,9 +1,9 @@
 ## 2026-12-22 · 赠品专用渠道预检及结账规则
 
-- **状态** 工作台 kitbundle-gift-availability-20261222-r2，Shopify kitbundle-gift-guard-20261222-r1 已上线。首次授权已核实，店铺尚未批准新增的 write_validations。
-- **进度** 只读核对确认本店有 KitBundle gift guard 函数，但未返回对应结账规则。用户已批准追加写权限并在授权后创建和启用规则。不得直接上架 538797。
-- **最近完成** 修正草稿已选渠道的处理，135 项测试通过。真实预检 PK2211 原组合完整，538797 库存 22、零价草稿，唯一阻塞为单卖保护。五个额外待发布渠道只在首次转换确认时移出。
-- **下一步** 再查店铺实际授权及规则，按函数查重、启用并回读，再跑 PK2211 预检。正式转换由员工确认。[发布记录](docs/releases/2026-12-22-gift-availability/README.md)
+- **状态** 工作台 kitbundle-gift-availability-20261222-r2，Shopify kitbundle-gift-guard-20261222-r1 已上线。店铺已授予 write_validations。KitBundle gift guard 规则 215908730 已创建并回读确认启用。
+- **进度** 正式店 PK2211 只读预检通过，旧组合完整。538797 仍是零价草稿，库存 22，尚未上架。未改动商品、活动、旧设置或购物车。
+- **最近完成** 135 项测试通过。五个额外待发布渠道只在首次转换确认时移出。
+- **下一步** 同事在 [PK2211](https://kitbundle-cgp-dzvz8efs.sealosgzg.site/app/migration?variant=40526023524431) 核对 533558 × 1、538797 × 2 后确认转换。正式购物车和结账效果仍待验证。[发布记录](docs/releases/2026-12-22-gift-availability/README.md)
 
 ## 2026-12-22 · 缺货主品及赠品专用模式
 

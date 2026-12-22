@@ -21,3 +21,7 @@
 首次授权后，已确认 read_publications、write_publications、read_validations 生效。KitBundle gift guard 函数存在，应用规则查询为空。经用户同意，Shopify 版本 kitbundle-gift-guard-20261222-r1 仅追加 write_validations，文件和其余配置均未改。店铺二次授权后按同一函数查重，已启用则不重复创建，已存在但禁用则启用，否则使用 gift-guard 创建。新增时保留 Shopify 默认的 blockOnFailure=false，不因函数本身异常拦截整店正常交易。
 
 工作台 kitbundle-gift-availability-20261222-r2 已核实线上资源（checked-r2.json）。[Shopify 渠道记录](https://shopify.dev/docs/api/admin-graphql/latest/objects/ResourcePublicationV2) 中 isPublished 为 false 仍可能是待发布。538797 首次确认时只移出已核对的 Google & YouTube、Inbox、Linktree、Facebook & Instagram、Shop 五个未排期待发布渠道，再确认仅保留 Online Store。新渠道、已发布或有排期时停止，不改其他商品。135 项测试通过。正式预检仅查未写，确认前请保持旧组合完整。
+
+## 2026-12-22 17:46 · 结账保护启用
+
+店铺已授予 write_validations。先按 KitBundle 应用及 gift-guard 函数查重，无既有规则。创建规则 215908730 并独立回读确认 enabled=true、blockOnFailure=false。PK2211 正式预检无阻塞项，原组合完整，538797 为库存 22 的草稿。未执行任何商品转换、加购或下单。待操作人确认后，再检查该配件的独立购买拦截和随主品领取效果。
