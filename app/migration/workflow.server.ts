@@ -1,3 +1,4 @@
+import { auditFor } from "./audit.server";
 import { ensureFreeOnly, checkFreeOnly } from "./gift-only.server";
 import { syncContents } from "./contents.server";
 import { randomUUID } from "node:crypto";
@@ -147,6 +148,8 @@ export async function operate({
   const id = row.id,
     intent = String(form.get("intent")) as Intent;
   if (!Object.hasOwn(actions, intent)) throw Error("无效操作");
+  const { track, observed } = auditFor(actor, id);
+  let checks: string[] = [];
   const actorRef = { id: actor.id, name: actor.name };
   return withProductWrite(shop, "migration:" + id, async () => {
     const now = (await progress(id))[id] || blank();
@@ -170,7 +173,7 @@ export async function operate({
           title: actions[intent] + " · " + products[id].code,
           target: target(id),
           outcome,
-          detailJson: JSON.stringify({ job, message }),
+          detailJson: JSON.stringify({ job, message, checks, auditVersion: 1 }),
         },
       });
       return rec.id;
@@ -229,6 +232,8 @@ export async function operate({
         base,
         await progress(),
         String(form.get("contentsRevision") || ""),
+        false,
+        track,
       );
       if (applied.state === "waiting" || applied.state === "review")
         throw Error(applied.message);
@@ -254,15 +259,25 @@ export async function operate({
         )
           throw Error("共用款式正在更新或范围已变化，请刷新后重试。");
         const live = await inspect(admin, row);
-        await saveHeading(row, live, previous, next);
-        const result = await resyncAll(admin, shop);
-        const synced = await inspect(admin, row);
-        if (
-          !result.ok ||
-          !exactEntry(row, synced) ||
-          synced.entries.find((e) => e.id === job.campaign)?.badge !== next
-        )
-          throw Error("前台标题同步尚未确认，请刷新并核对新设置。");
+        await track(
+          {
+            kind: "heading",
+            codes: row.members!.map((key) => products[key].code),
+            affected: row.members!,
+            lines: [(previous || "默认") + " → " + next],
+          },
+          async () => {
+            await saveHeading(row, live, previous, next);
+            const result = await resyncAll(admin, shop);
+            const synced = await inspect(admin, row);
+            if (
+              !result.ok ||
+              !exactEntry(row, synced) ||
+              synced.entries.find((e) => e.id === job.campaign)?.badge !== next
+            )
+              throw Error("前台标题同步尚未确认，请刷新并核对新设置。");
+          },
+        );
         return write("succeeded", "已更新前台赠品标题 · " + next);
       });
     }
@@ -306,6 +321,10 @@ export async function operate({
       row = scopeFor(row, await progress(), true);
     let f = await inspect(admin, row);
     let d = diagnosis(row, f, products);
+    checks = [...d.checks];
+    const previousMain = job.before?.products[id];
+    if (previousMain && (intent === "review" || intent === "activate"))
+      await observed(previousMain, f.products[id]);
     const usesPart = row.free.some((g) => g.id === internalPart.id);
     if (usesPart && ["activate", "retry", "finish", "review"].includes(intent))
       await checkFreeOnly(admin, f.products[internalPart.id]);
@@ -342,11 +361,10 @@ export async function operate({
         const updated = await withProductWrite(
           shop,
           "free-only:" + internalPart.product,
-          () => ensureFreeOnly(admin, row, () => inspect(admin, row)),
+          () => ensureFreeOnly(admin, row, () => inspect(admin, row), track),
         );
         if (updated)
-          await write(
-            "succeeded",
+          checks.push(
             internalPart.code +
               " 已从草稿更新为赠品专用，已核对单卖保护与前台隐藏。",
           );
@@ -586,6 +604,7 @@ export async function operate({
             latest,
             job.contentsRevision,
             true,
+            track,
           );
         } catch (e) {
           job.contentsResult = {

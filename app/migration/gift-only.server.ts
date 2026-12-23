@@ -1,3 +1,4 @@
+import { giftFields, type Track, type Change } from "./audit.server";
 import type { CatalogAdmin } from "../team/catalog.server";
 import {
   giftMode,
@@ -155,6 +156,7 @@ export async function ensureFreeOnly(
   admin: CatalogAdmin,
   row: Row,
   read: () => Promise<Facts>,
+  track?: Track,
 ) {
   const f = await read(),
     v = f.products[internalPart.id],
@@ -171,96 +173,140 @@ export async function ensureFreeOnly(
   await verifyTemplate(f.products[row.id].handle, true);
   const change = (fields: Record<string, string>) =>
     graphql(admin, update, { product: { id, ...fields } }, "productUpdate");
-  // Protect the draft before publication. Never overwrite an existing merchant mark.
-  if (!v.freeOnly) {
-    await graphql(
-      admin,
-      mark,
-      {
-        metafields: [
-          {
-            ownerId: id,
-            namespace: "custom",
-            key: "kb_gift_only",
-            type: "json",
-            value: JSON.stringify({
-              with: "a qualifying product",
-              freeOnly: true,
-            }),
-            compareDigest: null,
-          },
-          {
-            ownerId: id,
-            namespace: "seo",
-            key: "hidden",
-            type: "number_integer",
-            value: "1",
-            compareDigest: null,
-          },
-        ],
-      },
-      "metafieldsSet",
-    );
-  }
-  if (v.template !== giftTemplate)
-    await change({ templateSuffix: giftTemplate });
-  const prepared = (await read()).products[internalPart.id];
-  if (
-    giftMode(prepared) !== "prepare" ||
-    !prepared.freeOnly ||
-    prepared.template !== giftTemplate
-  )
-    throw Error("未确认草稿保护设置，已停止发布。");
-  if (pending.length) {
-    const now = await channel(admin, true);
-    const ids = (x: { publicationId: string }[]) =>
-      x
-        .map((p) => p.publicationId)
-        .sort()
-        .join(",");
-    if (ids(now.pending) !== ids(pending))
-      throw Error("草稿发布渠道已变化，未上架，请刷新核对。");
-    await graphql(
-      admin,
-      unstage,
-      { id, input: pending },
-      "publishableUnpublish",
-    );
-  }
-  // A successful mutation can precede propagation. Never proceed on a stale or incomplete read.
-  const final = await channel(admin, true);
-  if (final.pending.length || final.publicationId !== publicationId)
-    throw Error("尚未确认仅保留 Online Store，赠品仍为草稿，请刷新核对。");
-  try {
-    await change({ status: "ACTIVE" });
-    if (!(await channel(admin)).published)
+  const previousProtection = v.protected;
+  const before = giftFields(v);
+  const record: Change = { kind: "gift", codes: [v.code], lines: [...before] };
+  const apply = async () => {
+    // Protect the draft before publication. Never overwrite an existing merchant mark.
+    if (!v.freeOnly) {
       await graphql(
         admin,
-        publish,
-        { id, input: [{ publicationId }] },
-        "publishablePublish",
+        mark,
+        {
+          metafields: [
+            {
+              ownerId: id,
+              namespace: "custom",
+              key: "kb_gift_only",
+              type: "json",
+              value: JSON.stringify({
+                with: "a qualifying product",
+                freeOnly: true,
+              }),
+              compareDigest: null,
+            },
+            {
+              ownerId: id,
+              namespace: "seo",
+              key: "hidden",
+              type: "number_integer",
+              value: "1",
+              compareDigest: null,
+            },
+          ],
+        },
+        "metafieldsSet",
       );
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await checkFreeOnly(admin, (await read()).products[internalPart.id]);
-        return true;
-      } catch (e) {
-        if (attempt === 2) throw e;
-        await new Promise((r) => setTimeout(r, 1200));
-      }
     }
-  } catch {
+    if (v.template !== giftTemplate)
+      await change({ templateSuffix: giftTemplate });
+    const prepared = (await read()).products[internalPart.id];
+    if (
+      giftMode(prepared) !== "prepare" ||
+      !prepared.freeOnly ||
+      prepared.template !== giftTemplate
+    )
+      throw Error("未确认草稿保护设置，已停止发布。");
+    if (pending.length) {
+      const now = await channel(admin, true);
+      const ids = (x: { publicationId: string }[]) =>
+        x
+          .map((p) => p.publicationId)
+          .sort()
+          .join(",");
+      if (ids(now.pending) !== ids(pending))
+        throw Error("草稿发布渠道已变化，未上架，请刷新核对。");
+      await graphql(
+        admin,
+        unstage,
+        { id, input: pending },
+        "publishableUnpublish",
+      );
+      record.lines.push(
+        "已移除待发布渠道 " +
+          pending
+            .map((p: { publicationId: string }) =>
+              p.publicationId.split("/").pop(),
+            )
+            .join("、"),
+      );
+    }
+    // A successful mutation can precede propagation. Never proceed on a stale or incomplete read.
+    const final = await channel(admin, true);
+    if (final.pending.length || final.publicationId !== publicationId)
+      throw Error("尚未确认仅保留 Online Store，赠品仍为草稿，请刷新核对。");
     try {
-      const restored = await change({ status: "DRAFT" });
-      if (restored.productUpdate.product?.status !== "DRAFT") throw Error();
+      await change({ status: "ACTIVE" });
+      if (!(await channel(admin)).published)
+        await graphql(
+          admin,
+          publish,
+          { id, input: [{ publicationId }] },
+          "publishablePublish",
+        );
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const saved = (await read()).products[internalPart.id];
+          await checkFreeOnly(admin, saved);
+          diff(saved);
+          record.lines.push("仅 Online Store · 赠品专用，禁止单买");
+          record.verified = true;
+          return true;
+        } catch (e) {
+          if (attempt === 2) throw e;
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
     } catch {
+      try {
+        const restored = await change({ status: "DRAFT" });
+        if (restored.productUpdate.product?.status !== "DRAFT") throw Error();
+      } catch {
+        throw Error(
+          "紧急：未能确认 538797 已恢复草稿，请立即在后台核查。暂停转换。",
+        );
+      }
       throw Error(
-        "紧急：未能确认 538797 已恢复草稿，请立即在后台核查。暂停转换。",
+        "538797 发布验证失败，已退回草稿并保留保护标记。请保留旧设置。",
       );
     }
-    throw Error(
-      "538797 发布验证失败，已退回草稿并保留保护标记。请保留旧设置。",
-    );
+    return false;
+  };
+  function diff(after: Inventory) {
+    const fields = giftFields(after);
+    record.lines = [
+      ...before.flatMap((x, i) =>
+        x === fields[i]
+          ? []
+          : [x + " → " + fields[i].slice(fields[i].indexOf(" ") + 1)],
+      ),
+      ...record.lines.slice(before.length),
+    ];
   }
-  return false;
+  if (!track) return apply();
+  return track(record, async () => {
+    try {
+      return await apply();
+    } catch (e) {
+      try {
+        const current = (await read()).products[internalPart.id];
+        record.partialProtection = !previousProtection && current.protected;
+        diff(current);
+        record.lines.push("异常后回读 · " + giftFields(current).join(" · "));
+      } catch {
+        record.lines.push("异常后状态未确认，以上为变更前记录或已提交步骤");
+      }
+      throw e;
+    }
+  });
 }

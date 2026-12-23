@@ -1,3 +1,4 @@
+import { auditFor } from "../migration/audit.server";
 import { checkPartAccess } from "../migration/gift-only.server";
 import { checkContents, scanContents } from "../migration/contents.server";
 import { useEffect } from "react";
@@ -181,7 +182,13 @@ export async function action({ request }: ActionFunctionArgs) {
       if (form.get("intent") === "enqueue") void drainQueue();
       results.push({ id, ok: true, error: "" });
     } catch (e) {
-      results.push({ id, ok: false, error: messageFor(e) });
+      const error = messageFor(e);
+      await auditFor(actor, id)
+        .reject(String(form.get("intent")), error)
+        .catch(() =>
+          console.error("[migration] failed to log blocked operation", id),
+        );
+      results.push({ id, ok: false, error });
     }
   }
   return json(

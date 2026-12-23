@@ -1,3 +1,4 @@
+import type { Change, Track } from "./audit.server";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { rows, products, makeCampaign } from "./catalog.server";
 import {
@@ -120,11 +121,25 @@ function fixture() {
     links,
     writes,
     fetch,
-    run: () => ensureFreeOnly(admin, row, async () => f),
+    run: (track?: Track) => ensureFreeOnly(admin, row, async () => f, track),
   };
 }
 afterEach(() => vi.unstubAllGlobals());
 describe("protected legacy gift", () => {
+  it("tracks only the first confirmed publication with its actual before and after", async () => {
+    const { run } = fixture(),
+      events: Change[] = [];
+    const track: Track = async (c, apply) => {
+      events.push(c);
+      return apply();
+    };
+    await run(track);
+    await run(track);
+    expect(events).toHaveLength(1);
+    expect(events[0].verified).toBe(true);
+    expect(events[0].lines).toContain("前台渠道 未上架 → 已上架");
+    expect(events[0].lines).toContain("禁止单卖 否 → 是");
+  });
   it("merges blockers, protects before publication and keeps mixed gifts optional", async () => {
     const { f, part, writes, run } = fixture();
     expect(diagnosis(row, f, products).issues).toEqual([setupMessage]);
@@ -208,7 +223,16 @@ describe("protected legacy gift", () => {
         async () => new Response("<body data-cgp-free-only>"),
       )
       .mockResolvedValue(new Response("no"));
-    await expect(run()).rejects.toThrow(/已退回草稿/);
+    const records: Change[] = [];
+    await expect(
+      run(async (c, apply) => {
+        records.push(c);
+        return apply();
+      }),
+    ).rejects.toThrow(/已退回草稿/);
+    expect(records[0].verified).toBeFalsy();
+    expect(records[0].partialProtection).toBe(true);
+    expect(records[0].lines.join()).toContain("异常后回读 · 商品状态 DRAFT");
     expect(part.status).toBe("DRAFT");
     expect(writes.at(-1)).toBe("DRAFT");
     part.online = false;

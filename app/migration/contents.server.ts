@@ -1,3 +1,4 @@
+import type { Track } from "./audit.server";
 import { createHash } from "node:crypto";
 import type { CatalogAdmin } from "../team/catalog.server";
 import { withProductWrite } from "../models/product-write.server";
@@ -112,6 +113,7 @@ export async function syncContents(
   latest: Latest,
   revision: string,
   finishing = false,
+  track?: Track,
 ): Promise<ContentsResult> {
   return withProductWrite<ContentsResult>(shop, product(base), async () => {
     const doc = await readOne(admin, base);
@@ -162,29 +164,43 @@ export async function syncContents(
       last.variantsCount?.count !== doc.variantsCount?.count
     )
       throw Error("商品描述刚被修改，已取消写入，请刷新。");
-    const result = await (
-      await admin.graphql(update, {
-        variables: { product: { id: doc.id, descriptionHtml: next } },
-      })
-    ).json();
-    const response = result.data?.productUpdate;
-    if (
-      result.errors?.length ||
-      response?.userErrors?.length ||
-      response?.product?.id !== doc.id
-    )
-      throw Error("Shopify 未确认清单保存，请刷新核对。");
-    const saved = await readOne(admin, base);
-    if (planContents(saved, row, siblings, products).preview.kind !== "ok")
-      throw Error("清单已提交，但回读未通过，请人工核对。");
-    return {
-      state: "updated",
-      message:
-        "已补全商品描述并回读确认 · " +
-        p.items
-          .filter((i) => i.kind !== "ok")
-          .map((i) => i.code)
-          .join("、"),
+    const save = async (): Promise<ContentsResult> => {
+      const result = await (
+        await admin.graphql(update, {
+          variables: { product: { id: doc.id, descriptionHtml: next } },
+        })
+      ).json();
+      const response = result.data?.productUpdate;
+      if (
+        result.errors?.length ||
+        response?.userErrors?.length ||
+        response?.product?.id !== doc.id
+      )
+        throw Error("Shopify 未确认清单保存，请刷新核对。");
+      const saved = await readOne(admin, base);
+      if (planContents(saved, row, siblings, products).preview.kind !== "ok")
+        throw Error("清单已提交，但回读未通过，请人工核对。");
+      return {
+        state: "updated",
+        message:
+          "已补全商品描述并回读确认 · " +
+          p.items
+            .filter((i) => i.kind !== "ok")
+            .map((i) => i.code)
+            .join("、"),
+      };
     };
+    const items = p.items.filter((i) => i.kind !== "ok");
+    return track
+      ? track(
+          {
+            kind: "contents",
+            codes: items.map((i) => i.code),
+            lines: items.map((i) => (i.before || "缺少条目") + " → " + i.after),
+            affected: p.affected,
+          },
+          save,
+        )
+      : save();
   });
 }

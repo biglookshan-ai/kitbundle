@@ -401,6 +401,7 @@ function BatchBoard({
           </p>
         </div>
         <div className="mg-links">
+          {!demo && <a href="/app/migration/records">转换记录 ↗</a>}
           <button disabled={busy} onClick={() => select(id)}>
             刷新当前款
           </button>
@@ -1710,6 +1711,11 @@ function Detail({
         {box(
           "更多操作 · 分派、记录与撤回",
           <>
+            {!demo && (
+              <a href={"/app/migration/records?variant=" + id}>
+                查看本款变更明细 ↗
+              </a>
+            )}
             <div className="mg-row">
               {actor.admin ? (
                 <select
