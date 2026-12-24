@@ -1,0 +1,21 @@
+{
+  "health": {
+    "ok": true,
+    "build": "kitbundle-gift-parts-20261224-r1",
+    "team": true
+  },
+  "loginRedirects": [
+    "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration",
+    "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration%3Fvariant%3D40526028374095",
+    "https://kitbundle-cgp-dzvz8efs.sealosgzg.site/staff-login?next=%2Fapp%2Fmigration%2Frecords"
+  ],
+  "assets": {
+    "staff-login-BGfOvGvA.css": "da866d31e394fb427678702cc37986d74f4cf758a6c30ce2b3d1c038677138df",
+    "cinegearpro-logo-Bv26MZr5.png": "4bb7bb49986ca14c8a90c1893a16bcda98bcce3b77909b69c0fca04e46d3851c",
+    "staff-login-3DWy1fEX.js": "a6b99a79aa053129a0d9ce7740d7a4545a0b92f921953b9c44e41a146acf42e1",
+    "app.migration-BtaUvBs7.js": "60a61623f2010cf72fd41e1138f6caf18cda34724a5f15fe9e1b9ecb107f6235",
+    "board-DjEw2msE.css": "cecbf373afa755d16c5dc820468310e1a011347dacc81348c70115fda4e2311e",
+    "records-Cm4-t-mM.css": "6d34f23066314a05608db5731333511580b90cf3ceb18fb0f26bee671529a623",
+    "app.migration_.records-B-i-TsVW.js": "1b71506a346ebd131fdf3661af77609bc59de70e17eb3d6c70fb8a1c85ffe65d"
+  }
+}
