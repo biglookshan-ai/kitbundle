@@ -1,0 +1,1556 @@
+diff --git a/app/migration/Board.tsx b/app/migration/Board.tsx
+index a77b9c6..bfb1190 100644
+--- a/app/migration/Board.tsx
++++ b/app/migration/Board.tsx
+@@ -1,3 +1,4 @@
++import { handoff, partText } from "./parts";
+ import { ContentsPanel } from "./ContentsPanel";
+ import {
+   contentsText,
+@@ -60,6 +61,7 @@ type Data = {
+       version: string;
+       skippedCart?: boolean;
+       queued: boolean;
++      adjusting?: boolean;
+       repair?: boolean;
+       cartPending?: boolean;
+       result?: { at: string; ok: boolean };
+@@ -116,20 +118,23 @@ const external = (href: string, title: string) => (
+   </a>
+ );
+ function statusText(item: Data["records"][string]) {
+-  return item.queued
+-    ? "队列中"
+-    : item.cartPending
+-      ? "待复查"
+-      : item.repair
+-        ? "待修复"
+-        : item.result?.ok === false
+-          ? "需处理"
+-          : labels[item.stage];
++  return item.adjusting
++    ? "配件待确认"
++    : item.queued
++      ? "队列中"
++      : item.cartPending
++        ? "待复查"
++        : item.repair
++          ? "待修复"
++          : item.result?.ok === false
++            ? "需处理"
++            : labels[item.stage];
+ }
+ function completed(group: Row[], records: Data["records"]) {
+   return group.filter(
+     (r) =>
+       records[r.id].stage === "done" &&
++      !records[r.id].adjusting &&
+       !records[r.id].queued &&
+       !records[r.id].repair,
+   ).length;
+@@ -318,7 +323,9 @@ function BatchBoard({
+         return xs.filter((k) => !keys.includes(k));
+       return [...new Set([...xs, ...keys])];
+     });
+-  const done = rows.filter((x) => records[x.id].stage === "done").length;
++  const done = rows.filter(
++    (x) => records[x.id].stage === "done" && !records[x.id].adjusting,
++  ).length;
+   const toggle = (key: string) =>
+     setChecked((xs) =>
+       xs.includes(key) ? xs.filter((k) => k !== key) : [...xs, key],
+@@ -382,6 +389,9 @@ function BatchBoard({
+       "reset",
+       "finish",
+       "repair",
++      "planParts",
++      "applyParts",
++      "cancelParts",
+     ].includes(result.intent);
+   const queued = allRows.filter((x) => records[x.id].queued);
+   const recent = allRows
+@@ -923,7 +933,9 @@ function Detail({
+     [note, setNote] = useState(job.note || "");
+   const savedPlan = withGifts(base, job.selectedGifts);
+   const [editing, setEditing] = useState(false);
+-  const [selected, setSelected] = useState(savedPlan.free.map((p) => p.id));
++  const [selected, setSelected] = useState(
++    job.partsEdit?.gifts ?? savedPlan.free.map((p) => p.id),
++  );
+   const invalid =
+     selected.length === 0 ||
+     (base.paid.length > 0 &&
+@@ -966,6 +978,20 @@ function Detail({
+   const unresolvedPeer = peers.find((x) => data.records[x.id].repair);
+   const showSettings = () => document.getElementById("mg-config")?.focus();
+   const after = stage === "active" || stage === "done";
++  const revision = after && (editing || changed || !!job.partsEdit);
++  const bridge = handoff(savedPlan, row);
++  const matches = !!f && shape(f.products[id].old) === shape(bridge.keep);
++  const partsList = (items: Row["paid"]) => partText(items, products);
++  const liveShared =
++    !!job.campaign &&
++    (data.rows.some(
++      (r) =>
++        r.id !== id &&
++        data.records[r.id].campaign === job.campaign &&
++        ["done", "active", "publishing"].includes(data.records[r.id].stage),
++    ) ||
++      (f?.entries.find((e) => e.id === job.campaign)?.triggerVariants?.length ??
++        0) > 1);
+   const editable =
+     !job.queue &&
+     actor.edit &&
+@@ -1010,7 +1036,7 @@ function Detail({
+     !data.partError &&
+     managed === "prepare" &&
+     actor.publish &&
+-    ["todo", "prepared"].includes(stage) &&
++    (["todo", "prepared"].includes(stage) || (revision && !job.partsEdit)) &&
+     base.free.some((g) => g.id === internalPart.id) &&
+     kind !== "single" &&
+     checking;
+@@ -1023,12 +1049,21 @@ function Detail({
+   const blocked = !diag || !!issues.length;
+   const originalIntact =
+     !!f && shape(f.products[id].old) === shape([...base.paid, ...base.free]);
+-  const canEdit =
+-    editable &&
+-    !!base.paid.length &&
++  const mayRevise =
++    after &&
++    batchOf(savedPlan) === "kit" &&
+     !base.giftSets?.length &&
+-    ["todo", "prepared"].includes(stage) &&
+-    originalIntact;
++    actor.publish &&
++    editable &&
++    !!f &&
++    !job.partsEdit;
++  const canEdit =
++    (mayRevise && !liveShared && !headingDirty && !editingLive) ||
++    (editable &&
++      !!base.paid.length &&
++      !base.giftSets?.length &&
++      ["todo", "prepared"].includes(stage) &&
++      originalIntact);
+   const changeTarget =
+     changed && kind === "single" && f?.ownership?.code !== target;
+   const preventStart =
+@@ -1058,7 +1093,10 @@ function Detail({
+   const receipts = job.receipts || [];
+   const run = (intent: Intent, phase = "") => {
+     const form = new FormData();
+-    if (offer && (intent === "start" || intent === "enqueue")) {
++    if (
++      offer &&
++      (intent === "start" || intent === "enqueue" || intent === "planParts")
++    ) {
+       if (
+         !window.confirm(
+           "确认将 " +
+@@ -1069,7 +1107,25 @@ function Detail({
+         return;
+       form.set("preparePart", internalPart.id);
+     }
+-    if (intent === "start")
++    if (
++      intent === "applyParts" &&
++      !window.confirm(
++        "确认更新 " +
++          original.code +
++          " 原活动？赠品将变为 " +
++          giftCodes +
++          "。保留主品售价和其他优惠。",
++      )
++    )
++      return;
++    if (
++      intent === "cancelParts" &&
++      !window.confirm(
++        "撤回配件草案？已在其他后台调整的组件和赠品专用状态不会自动恢复。",
++      )
++    )
++      return;
++    if (intent === "start" || intent === "planParts")
+       for (const part of row.free) form.append("gift", part.id);
+     for (const [k, v] of Object.entries({
+       id,
+@@ -1083,7 +1139,9 @@ function Detail({
+       members: [...(row.members || [])].sort().join(","),
+       openLegacy: originalIntact ? "yes" : "no",
+       confirm: target,
+-      accept: intent === "enqueue" ? "apply" : "",
++      accept: ["enqueue", "planParts", "applyParts"].includes(intent)
++        ? "apply"
++        : "",
+       plan: shape(row.free),
+       price: String(main.price),
+       phase,
+@@ -1103,6 +1161,14 @@ function Detail({
+       type="button"
+       disabled={
+         !editable ||
++        (revision &&
++          ![
++            "applyParts",
++            "planParts",
++            "cancelParts",
++            "assign",
++            "note",
++          ].includes(intent)) ||
+         headingDirty ||
+         busy ||
+         disabled ||
+@@ -1176,13 +1242,15 @@ function Detail({
+                 <strong>当前 · {main.code}</strong>
+               )}
+               <em className={"s-" + stage}>
+-                {job.queue
+-                  ? "队列中"
+-                  : awaitingCart
+-                    ? "已启用 · 待复查"
+-                    : job.repair
+-                      ? "待修复"
+-                      : labels[stage]}
++                {job.partsEdit
++                  ? "配件待确认"
++                  : job.queue
++                    ? "队列中"
++                    : awaitingCart
++                      ? "已启用 · 待复查"
++                      : job.repair
++                        ? "待修复"
++                        : labels[stage]}
+               </em>
+               <small>
+                 {row.scope
+@@ -1290,14 +1358,27 @@ function Detail({
+         </div>
+         <div className="mg-plan-head">
+           <b>
+-            {editing ? "调整赠品" : manual ? "已手动调整" : "已按清单识别赠品"}
++            {revision
++              ? job.partsEdit
++                ? "配件修改 · 待确认"
++                : editing
++                  ? "修改配件 · 勾选整行转为 Free"
++                  : "确认配件调整"
++              : editing
++                ? "调整赠品"
++                : manual
++                  ? "已手动调整"
++                  : "已按清单识别赠品"}
+           </b>
+-          {canEdit && !editing && (
++          {canEdit && !editing && !revision && (
+             <button disabled={busy} onClick={() => setEditing(true)}>
+-              调整赠品
++              {after ? "修改配件" : "调整赠品"}
+             </button>
+           )}
+-          {editing && (
++          {mayRevise && liveShared && (
++            <small>共用活动，不能单独修改本款配件。</small>
++          )}
++          {editing && !busy && (
+             <div className="mg-row">
+               <button onClick={() => setSelected(base.free.map((p) => p.id))}>
+                 恢复系统建议
+@@ -1312,7 +1393,7 @@ function Detail({
+               </button>
+               <button
+                 className="mg-primary"
+-                disabled={invalid}
++                disabled={invalid || busy}
+                 onClick={() => setEditing(false)}
+               >
+                 更新预览
+@@ -1325,6 +1406,124 @@ function Detail({
+             请至少保留一件主品和一件赠品。右侧仍显示上次有效方案。
+           </div>
+         )}
++        {revision && (
++          <section className="mg-revision" aria-label="配件调整交接">
++            <b>
++              {job.partsEdit?.syncing
++                ? "正在核对同步结果"
++                : job.partsEdit
++                  ? "已保存草案 · 原活动仍在运行"
++                  : "预览修改 · 尚未生效"}
++            </b>
++            <p>调整前赠品　{partsList(savedPlan.free)}</p>
++            <p>转为 Free　{partsList(bridge.remove)}</p>
++            <p>转回组件　{partsList(bridge.restore)}</p>
++            {changed &&
++              !invalid &&
++              (kind !== "kit" || !bridge.keep.length ? (
++                <p role="alert">
++                  请保留 PK 组合和至少一件原组件，涉及转码请单独处理。
++                </p>
++              ) : (
++                <>
++                  {bridge.remove.length > 0 && (
++                    <p>
++                      {job.partsEdit ? "现在" : "保存草案后"}到 Bundles.app 移出{" "}
++                      {partsList(bridge.remove)}，保留 {partsList(bridge.keep)}
++                      。
++                    </p>
++                  )}
++                  {bridge.restore.length > 0 && (
++                    <p>
++                      先同步停赠，确认成功后再到 Bundles.app 加回{" "}
++                      {partsList(bridge.restore)}。
++                    </p>
++                  )}
++                  <p>
++                    交接期间请暂停本款接单。主品售价与其他优惠不变，完成后请核对装箱清单。
++                  </p>
++                </>
++              ))}
++            {offer && (
++              <p>
++                首次使用 538797
++                需单独确认赠品专用设置。撤回草案不会恢复商品状态。
++              </p>
++            )}
++            {job.partsEdit &&
++              bridge.remove.some((x) => x.id === internalPart.id) && (
++                <p>撤回草案不会恢复 538797 的商品状态。</p>
++              )}
++            {data.partError && managed !== "other" && (
++              <p role="alert">{data.partError}</p>
++            )}
++            {failure && (
++              <div role="alert" className="mg-warn">
++                {failure}
++              </div>
++            )}
++            <div className="mg-row">
++              {busy ? (
++                <b>正在核对 {original.code}…</b>
++              ) : job.partsEdit ? (
++                <>
++                  {legacy}
++                  <button type="button" disabled={busy} onClick={refresh}>
++                    刷新核对 PK
++                  </button>
++                  {!job.partsEdit.syncing &&
++                    button(
++                      "cancelParts",
++                      "撤回草案",
++                      !actor.publish,
++                      "",
++                      false,
++                    )}
++                  {button(
++                    "applyParts",
++                    job.partsEdit.syncing ? "继续同步并核对" : "确认同步赠品",
++                    !actor.publish || !matches,
++                  )}
++                </>
++              ) : (
++                <>
++                  {!editing && (
++                    <button type="button" onClick={() => setEditing(true)}>
++                      继续修改
++                    </button>
++                  )}
++                  {!editing && (
++                    <button
++                      type="button"
++                      onClick={() =>
++                        setSelected(savedPlan.free.map((p) => p.id))
++                      }
++                    >
++                      取消修改
++                    </button>
++                  )}
++                  {button(
++                    "planParts",
++                    "保存修改草案",
++                    !changed ||
++                      invalid ||
++                      kind !== "kit" ||
++                      !bridge.keep.length ||
++                      !actor.publish ||
++                      !f ||
++                      (!!data.partError && managed !== "other"),
++                  )}
++                </>
++              )}
++            </div>
++            {job.partsEdit && !matches && (
++              <p role="alert">
++                当前 PK 为 {f ? partsList(f.products[id].old) : "未读取"}
++                ，与交接要求不符。请先核对再刷新。
++              </p>
++            )}
++          </section>
++        )}
+         <GiftSummary
+           row={row}
+           base={base}
+@@ -1336,94 +1535,102 @@ function Detail({
+           manual={manual}
+           peers={peers.map((x) => products[x.id].code)}
+           heading={previewHeading}
++          revision={revision}
+           headingControl={
+-            <div className="mg-heading-editor">
+-              {headingOpen && editable && stage !== "publishing" ? (
+-                <>
+-                  <label htmlFor="giftHeading">前台赠品标题</label>
+-                  <input
+-                    type="text"
+-                    id="giftHeading"
+-                    value={heading}
+-                    maxLength={120}
+-                    disabled={!canTitle}
+-                    placeholder={DEFAULT_GIFT_HEADING}
+-                    onChange={(event) => setHeadingEdit(event.target.value)}
+-                  />
+-                  <div className="mg-heading-actions">
+-                    {heading !== DEFAULT_GIFT_HEADING && (
+-                      <button
+-                        type="button"
+-                        className="mg-open"
+-                        disabled={!canTitle}
+-                        onClick={() => setHeadingEdit(DEFAULT_GIFT_HEADING)}
+-                      >
+-                        恢复默认
+-                      </button>
++            revision ? (
++              <b className="mg-gift-heading">{currentTitle}</b>
++            ) : (
++              <div className="mg-heading-editor">
++                {headingOpen && editable && stage !== "publishing" ? (
++                  <>
++                    <label htmlFor="giftHeading">前台赠品标题</label>
++                    <input
++                      type="text"
++                      id="giftHeading"
++                      value={heading}
++                      maxLength={120}
++                      disabled={!canTitle}
++                      placeholder={DEFAULT_GIFT_HEADING}
++                      onChange={(event) => setHeadingEdit(event.target.value)}
++                    />
++                    <div className="mg-heading-actions">
++                      {heading !== DEFAULT_GIFT_HEADING && (
++                        <button
++                          type="button"
++                          className="mg-open"
++                          disabled={!canTitle}
++                          onClick={() => setHeadingEdit(DEFAULT_GIFT_HEADING)}
++                        >
++                          恢复默认
++                        </button>
++                      )}
++                      {after ? (
++                        <>
++                          <button
++                            type="button"
++                            disabled={busy}
++                            onClick={() => {
++                              setEditingLive(false);
++                              setHeadingEdit(null);
++                            }}
++                          >
++                            取消
++                          </button>
++                          <button
++                            type="button"
++                            className="mg-primary"
++                            onClick={() => run("heading")}
++                            disabled={!canTitle || !headingDirty}
++                          >
++                            {peers.length ? "保存共用标题" : "保存标题"}
++                          </button>
++                        </>
++                      ) : (
++                        <small>随本次转换保存</small>
++                      )}
++                    </div>
++                    {after && !!peers.length && (
++                      <small>
++                        保存后将同步更新 {row.members?.length}{" "}
++                        个款式的前台标题。
++                      </small>
+                     )}
+-                    {after ? (
+-                      <>
++                  </>
++                ) : (
++                  <>
++                    <div className="mg-sum">
++                      <span>前台赠品标题</span>
++                      {after && canTitle && entry && (
+                         <button
+                           type="button"
+-                          disabled={busy}
+-                          onClick={() => {
+-                            setEditingLive(false);
+-                            setHeadingEdit(null);
+-                          }}
++                          className="mg-open"
++                          onClick={() => setEditingLive(true)}
+                         >
+-                          取消
++                          修改标题
+                         </button>
++                      )}
++                      {shared && (
+                         <button
+                           type="button"
+-                          className="mg-primary"
+-                          onClick={() => run("heading")}
+-                          disabled={!canTitle || !headingDirty}
++                          className="mg-open"
++                          disabled={busy}
++                          onClick={() => select(peers[0].id)}
+                         >
+-                          {peers.length ? "保存共用标题" : "保存标题"}
++                          查看共用款 {products[peers[0].id].code}
+                         </button>
+-                      </>
+-                    ) : (
+-                      <small>随本次转换保存</small>
+-                    )}
+-                  </div>
+-                  {after && !!peers.length && (
+-                    <small>
+-                      保存后将同步更新 {row.members?.length} 个款式的前台标题。
+-                    </small>
+-                  )}
+-                </>
+-              ) : (
+-                <>
+-                  <div className="mg-sum">
+-                    <span>前台赠品标题</span>
+-                    {after && canTitle && entry && (
+-                      <button
+-                        type="button"
+-                        className="mg-open"
+-                        onClick={() => setEditingLive(true)}
+-                      >
+-                        修改标题
+-                      </button>
+-                    )}
+-                    {shared && (
+-                      <button
+-                        type="button"
+-                        className="mg-open"
+-                        disabled={busy}
+-                        onClick={() => select(peers[0].id)}
+-                      >
+-                        查看共用款 {products[peers[0].id].code}
+-                      </button>
+-                    )}
+-                  </div>
+-                  <b className="mg-gift-heading">
+-                    {(after || shared) && !entry ? "标题待核实" : currentTitle}
+-                  </b>
+-                </>
+-              )}
+-            </div>
++                      )}
++                    </div>
++                    <b className="mg-gift-heading">
++                      {(after || shared) && !entry
++                        ? "标题待核实"
++                        : currentTitle}
++                    </b>
++                  </>
++                )}
++              </div>
++            )
+           }
+-          editing={editing}
++          editing={editing && !busy}
+           onChange={(key) =>
+             setSelected((prev) =>
+               prev.includes(key)
+@@ -1466,7 +1673,7 @@ function Detail({
+           </p>
+         )}
+         {data.error && <div className="mg-warn">{data.error}</div>}
+-        {offer && (
++        {offer && !revision && (
+           <div className="mg-warn">
+             {internalPart.code} · 草稿配件。确认后仅保留 Online
+             Store，自动设为赠品专用，隐藏商品页、限制单买，仅显示
+@@ -1479,7 +1686,8 @@ function Detail({
+             商品状态已更新为赠品专用，现有库存共用。仅随主品赠送，不可单买。
+           </p>
+         )}
+-        {!job.queue &&
++        {!revision &&
++          !job.queue &&
+           !changeTarget &&
+           diag &&
+           !!issues.length &&
+@@ -1492,7 +1700,7 @@ function Detail({
+               {t}
+             </p>
+           ))}
+-        {!editing && (
++        {!revision && !editing && (
+           <section className="mg-next" aria-label="本款转换步骤">
+             <div className="mg-next-body" aria-live="polite">
+               {(failure || previousError) && (
+@@ -1530,7 +1738,13 @@ function Detail({
+                               : "✓ 已完成 · 领取和拒赠检查通过"
+                             : "已启用 · 待检查购物车"}
+                     </strong>
++                    {job.revised && stage === "active" && !job.lastError && (
++                      <p>
++                        配件已同步。请重新检查领取和拒赠，再核对商品装箱清单。
++                      </p>
++                    )}
+                     <div className="mg-row">
++                      {job.revised && !diag?.clean && legacy}
+                       {external(product(main), "检查前台")}
+                       {external(url(main), "检查后台")}
+                       {newUrl && external(newUrl, "查看新设置")}
+diff --git a/app/migration/ContentsPanel.tsx b/app/migration/ContentsPanel.tsx
+index 493b82e..95d9d9c 100644
+--- a/app/migration/ContentsPanel.tsx
++++ b/app/migration/ContentsPanel.tsx
+@@ -42,7 +42,7 @@ export function ContentsPanel({
+       </div>
+     );
+   const shared = p.affected.length > 1;
+-  const done = job.stage === "done" && !job.queue;
++  const done = job.stage === "done" && !job.queue && !job.partsEdit;
+   const checked = p.kind === "ok";
+   const review = p.kind === "review";
+   const issue = job.contentsResult?.state === "review" && done && !checked;
+diff --git a/app/migration/GiftSummary.tsx b/app/migration/GiftSummary.tsx
+index 9137afa..a8d573d 100644
+--- a/app/migration/GiftSummary.tsx
++++ b/app/migration/GiftSummary.tsx
+@@ -21,6 +21,7 @@ export function GiftSummary({
+   clean,
+   demo,
+   editing = false,
++  revision = false,
+   onChange,
+   manual = false,
+   peers = [],
+@@ -35,6 +36,7 @@ export function GiftSummary({
+   clean: boolean;
+   demo?: boolean;
+   editing?: boolean;
++  revision?: boolean;
+   onChange?: (id: string) => void;
+   manual?: boolean;
+   peers?: string[];
+@@ -128,6 +130,7 @@ export function GiftSummary({
+   const old = job.receipts?.find((r) => r.phase === "old" && r.n === count);
+   const next =
+     active &&
++    !revision &&
+     !job.queue &&
+     !job.repair &&
+     !job.cartPending &&
+@@ -300,21 +303,23 @@ export function GiftSummary({
+         </section>
+         <section className="mg-panel new" id="mg-config" tabIndex={-1}>
+           <div className="mg-bar">
+-            改后
++            {revision ? "调整后预览" : "改后"}
+             <em>
+-              {job.queue
+-                ? "处理中"
+-                : job.stage === "publishing"
+-                  ? "待核实"
+-                  : active
+-                    ? demo
+-                      ? "模拟启用"
+-                      : "已启用"
+-                    : manual
+-                      ? "手动调整"
+-                      : job.draft
+-                        ? "已保存 · 未启用"
+-                        : "系统建议"}
++              {revision
++                ? "待确认"
++                : job.queue
++                  ? "处理中"
++                  : job.stage === "publishing"
++                    ? "待核实"
++                    : active
++                      ? demo
++                        ? "模拟启用"
++                        : "已启用"
++                      : manual
++                        ? "手动调整"
++                        : job.draft
++                          ? "已保存 · 未启用"
++                          : "系统建议"}
+             </em>
+           </div>
+           <b className="mg-free-label">
+diff --git a/app/migration/board.css b/app/migration/board.css
+index f19da7f..a53824c 100644
+--- a/app/migration/board.css
++++ b/app/migration/board.css
+@@ -1372,3 +1372,16 @@
+     border-bottom: 1px solid var(--line);
+   }
+ }
++
++.mg .mg-revision {
++  border: 1px solid #90bba9;
++  background: #f3faf7;
++  border-radius: 12px;
++  padding: 16px;
++  margin: 12px 0;
++  overflow-wrap: anywhere;
++}
++.mg .mg-revision > b { color: #235d4b; }
++.mg .mg-revision p { margin: 6px 0; line-height: 1.5; }
++.mg .mg-revision .mg-row { margin-top: 12px; flex-wrap: wrap; }
++.mg .mg-revision [role="alert"] { color: #9c2f17; }
+diff --git a/app/migration/contents.server.ts b/app/migration/contents.server.ts
+index 4660cf6..33e1a31 100644
+--- a/app/migration/contents.server.ts
++++ b/app/migration/contents.server.ts
+@@ -69,6 +69,7 @@ function prepare(
+     const job = latest[id]?.job;
+     return (
+       job?.stage === "done" &&
++      !job.partsEdit &&
+       !job.repair &&
+       !job.cartPending &&
+       (!job.queue || (finishing && id === base.id))
+diff --git a/app/migration/gift-only.server.ts b/app/migration/gift-only.server.ts
+index 518da41..1e6acc6 100644
+--- a/app/migration/gift-only.server.ts
++++ b/app/migration/gift-only.server.ts
+@@ -157,6 +157,7 @@ export async function ensureFreeOnly(
+   row: Row,
+   read: () => Promise<Facts>,
+   track?: Track,
++  revisionCheck?: (f: Facts) => void,
+ ) {
+   const f = await read(),
+     v = f.products[internalPart.id],
+@@ -164,11 +165,11 @@ export async function ensureFreeOnly(
+   if (giftMode(v) === "ready") return false;
+   if (
+     giftMode(v) !== "prepare" ||
+-    !d.intact ||
+-    d.issues.length !== 1 ||
+-    d.issues[0] !== setupMessage
++    (!revisionCheck &&
++      (!d.intact || d.issues.length !== 1 || d.issues[0] !== setupMessage))
+   )
+     throw Error("原组合或赠品状态已变化，请刷新。");
++  revisionCheck?.(f);
+   const { publicationId, pending } = await channel(admin, true);
+   await verifyTemplate(f.products[row.id].handle, true);
+   const change = (fields: Record<string, string>) =>
+diff --git a/app/migration/model.ts b/app/migration/model.ts
+index b7fd98d..b99cf66 100644
+--- a/app/migration/model.ts
++++ b/app/migration/model.ts
+@@ -98,6 +98,8 @@ export type Stage =
+   | "active"
+   | "done";
+ export type Job = {
++  partsEdit?: { gifts: string[]; basis: Facts; syncing: boolean };
++  revised?: boolean;
+   queue?: { key: string; at: string };
+   result?: { at: string; ok: boolean };
+   skippedCart?: boolean;
+@@ -175,6 +177,9 @@ export function draftHeading(job: Job) {
+     : value;
+ }
+ export const actions = {
++  planParts: "保存配件调整方案",
++  cancelParts: "撤回配件调整",
++  applyParts: "更新已启用赠品",
+   contents: "更新商品装箱清单",
+   heading: "更新前台赠品标题",
+   enqueue: "加入转换队列",
+diff --git a/app/migration/parts.server.ts b/app/migration/parts.server.ts
+new file mode 100644
+index 0000000..43bd9eb
+--- /dev/null
++++ b/app/migration/parts.server.ts
+@@ -0,0 +1,265 @@
++import prisma from "../db.server";
++import { rowToCampaign } from "../models/gift-campaign";
++import { resyncAll } from "../models/gift-campaign.server";
++import { withProductWrite } from "../models/product-write.server";
++import type { CatalogAdmin } from "../team/catalog.server";
++import type { Track } from "./audit.server";
++import { products, makeCampaign, inspect } from "./catalog.server";
++import { checkFreeOnly, ensureFreeOnly } from "./gift-only.server";
++import { compatible, matchingRows, scopeFor } from "./sharing.server";
++import { handoff, partText, revisedKit } from "./parts";
++import {
++  campaignFor,
++  diagnosis,
++  exactEntry,
++  giftMode,
++  internalPart,
++  setupMessage,
++  shape,
++  shop,
++  signature,
++  withGifts,
++  type Facts,
++  type Job,
++  type Row,
++  type RecordView,
++} from "./model";
++
++type Options = {
++  admin: CatalogAdmin;
++  base: Row;
++  job: Job;
++  form: FormData;
++  track: Track;
++  latest: Record<string, RecordView>;
++  write: (state: string, message: string) => Promise<string>;
++};
++
++// The live stamp and database can differ after an interrupted resync. Only
++// allow the two known states from the persisted proposal, never a third plan.
++export function checkHandoff(
++  from: Row,
++  to: Row,
++  f: Facts,
++  job: Job,
++  applying: boolean,
++  setup = false,
++) {
++  const id = from.id,
++    edit = job.partsEdit;
++  const basis = job.revised ? job.ready : job.before;
++  const { keep } = handoff(from, to);
++  const old = shape(f.products[id].old);
++  if (old !== shape(keep) && (applying || old !== shape(from.paid)))
++    throw Error(
++      "Bundles.app 组成不符，先核对保留项 " +
++        partText(keep, products) +
++        "。暂未同步。",
++    );
++  if (!basis || signature(from, basis) !== signature(from, f))
++    throw Error("原售价、赠品或搭配优惠已变化，请复查。");
++  for (const p of from.paid) {
++    const a = basis.products[p.id],
++      b = f.products[p.id];
++    if (
++      !a ||
++      !b ||
++      a.code !== b.code ||
++      a.product !== b.product ||
++      a.id !== b.id ||
++      b.code !== products[p.id].code
++    )
++      throw Error("原配件身份已变化，请核对 " + products[p.id].code);
++  }
++  if (!exactEntry(from, f) && !(edit?.syncing && exactEntry(to, f)))
++    throw Error("当前赠品与记录不符，请刷新并核对活动。");
++  if (edit && signature(to, edit.basis) !== signature(to, f))
++    throw Error("修改期间商品或价格有变化，请重新核对。");
++  const others = f.entries.filter((e) => e.id !== campaignFor(from));
++  if (others.length !== f.entries.length - 1)
++    throw Error("活动标记重复，请复查。");
++  // Check the target offer independently of the legacy lines verified above.
++  const d = diagnosis(
++    to,
++    {
++      ...f,
++      entries: others,
++      products: { ...f.products, [id]: { ...f.products[id], old: to.paid } },
++    },
++    products,
++  );
++  if (
++    setup
++      ? d.issues.length !== 1 || d.issues[0] !== setupMessage
++      : d.issues.length
++  )
++    throw Error(d.issues.join("，") || "赠品专用状态已变化，请刷新。");
++}
++
++export async function reviseParts({
++  admin,
++  base,
++  job,
++  form,
++  track,
++  latest,
++  write,
++}: Options) {
++  const id = base.id,
++    intent = form.get("intent"),
++    edit = job.partsEdit;
++  if (
++    !job.campaign ||
++    !job.before ||
++    !["active", "done"].includes(job.stage) ||
++    job.queue
++  )
++    throw Error("仅可调整已启用且未排队的保留 PK。");
++  const from = scopeFor(withGifts(base, job.selectedGifts), latest, true);
++  const campaign = campaignFor(from);
++  if (from.members?.length !== 1)
++    throw Error("共用活动不能单独修改，请先核对共用范围。");
++  if (intent === "cancelParts") {
++    if (!edit || edit.syncing)
++      throw Error("已开始同步，不能撤回，请继续检查。");
++    const f = await inspect(admin, from);
++    if (!exactEntry(from, f) || shape(f.products[id].old) !== shape(from.paid))
++      throw Error(
++        "请先恢复原 PK 组件 " +
++          partText(from.paid, products) +
++          " 并核对活动，再撤回。",
++      );
++    delete job.partsEdit;
++    return write("succeeded", "已撤回配件草案，当前赠品未变。");
++  }
++  const preparing = intent === "planParts";
++  if (preparing ? !!edit : !edit || intent !== "applyParts")
++    throw Error("方案已变化，请刷新。");
++  const gifts = edit?.gifts ?? form.getAll("gift").map(String);
++  const to = revisedKit(base, from, gifts);
++  if (matchingRows(to, latest).length)
++    throw Error("改后与同页活动相同，请先核对共用范围。");
++  const { restore } = handoff(from, to);
++  const f = await inspect(admin, to);
++  if (
++    form.get("plan") !== shape(to.free) ||
++    form.get("confirm") !== products[id].code ||
++    form.get("price") !== String(f.products[id].price) ||
++    form.get("accept") !== "apply"
++  )
++    throw Error("款式、赠品或价格已变化，请刷新预览。");
++  const part = to.free.some((g) => g.id === internalPart.id);
++  const setup = part && giftMode(f.products[internalPart.id]) === "prepare";
++  if (
++    setup &&
++    (!preparing ||
++      !base.free.some((g) => g.id === internalPart.id) ||
++      form.get("preparePart") !== internalPart.id)
++  )
++    throw Error("需明确确认 538797 赠品专用设置。");
++  checkHandoff(from, to, f, job, !preparing, setup);
++  const raw = await prisma.giftCampaign.findFirst({
++    where: { shop, id: campaign },
++  });
++  if (!raw || raw.nodeId) throw Error("未找到可安全调整的活动。");
++  const c = rowToCampaign(raw);
++  const prior = compatible(c, makeCampaign(from, f), [id]);
++  const applied = edit?.syncing && compatible(c, makeCampaign(to, f), [id]);
++  const badge = (x: Facts) =>
++    x.entries.find((e) => e.id === campaign)?.badge ?? "";
++  if (
++    (!prior && !applied) ||
++    c.badgeText !== badge(f) ||
++    c.badgeText !== (edit ? badge(edit.basis) : form.get("previousHeading"))
++  )
++    throw Error("活动、标题或适用范围已变化，未覆盖。");
++  const diff =
++    "赠品 " +
++    partText(from.free, products) +
++    " → " +
++    partText(to.free, products);
++  if (preparing) {
++    if (setup)
++      await withProductWrite(shop, "free-only:" + internalPart.product, () =>
++        ensureFreeOnly(
++          admin,
++          to,
++          () => inspect(admin, to),
++          track,
++          (x) => checkHandoff(from, to, x, job, false, true),
++        ),
++      );
++    const basis = setup ? await inspect(admin, to) : f;
++    checkHandoff(from, to, basis, job, false);
++    if (part) await checkFreeOnly(admin, basis.products[internalPart.id]);
++    job.partsEdit = { gifts, basis, syncing: false };
++    return write("succeeded", diff + "。待核对 PK，当前赠品活动未改。");
++  }
++  if (part) await checkFreeOnly(admin, f.products[internalPart.id]);
++  const next = makeCampaign(to, f);
++  if (!edit) throw Error("缺少已保存的调整草案。");
++  if (!edit.syncing) {
++    edit.syncing = true;
++    await write("pending", diff + "。正在同步原活动。");
++  }
++  if (!applied)
++    await prisma.$transaction(async (tx) => {
++      const saved = await tx.giftCampaign.updateMany({
++        where: {
++          shop,
++          id: campaign,
++          updatedAt: raw.updatedAt,
++          triggerProductsJson: raw.triggerProductsJson,
++          giftProductsJson: raw.giftProductsJson,
++        },
++        data: { giftProductsJson: JSON.stringify(next.giftProducts) },
++      });
++      if (saved.count !== 1) throw Error("活动已被其他同事修改，未覆盖。");
++      await tx.giftCampaignEvent.create({
++        data: {
++          shop,
++          campaignId: campaign,
++          title: c.title,
++          action: "updated",
++          summary: diff,
++        },
++      });
++    });
++  const sync = await resyncAll(admin, shop);
++  const live = await inspect(admin, to);
++  if (!sync.ok || !exactEntry(to, live) || badge(live) !== c.badgeText)
++    throw Error("同步尚未确认，请继续核对同一活动，不要重复建活动。");
++  checkHandoff(from, to, live, job, true);
++  job.selectedGifts = gifts;
++  job.draft = {
++    ...next,
++    title: c.title,
++    badgeText: c.badgeText,
++    draft: true,
++    enabled: false,
++  };
++  job.ready = live;
++  job.revised = true;
++  job.stage = "active";
++  job.repair = false;
++  job.receipts = job.receipts?.filter((r) => r.phase === "old");
++  delete job.partsEdit;
++  delete job.result;
++  delete job.cartPending;
++  delete job.skippedCart;
++  delete job.contentsRevision;
++  delete job.lastError;
++  job.contentsResult = {
++    state: "review",
++    message: "配件已调整，请核对商品描述中的装箱清单和原 Free 标记。",
++  };
++  if (restore.length)
++    job.lastError =
++      "赠品已更新。请在 Bundles.app 加回 " +
++      partText(restore, products) +
++      " 后重新检查。";
++  return write(
++    "succeeded",
++    diff + "。" + (job.lastError || "请重新检查购物车和装箱清单。"),
++  );
++}
+diff --git a/app/migration/parts.test.ts b/app/migration/parts.test.ts
+new file mode 100644
+index 0000000..9a40e4a
+--- /dev/null
++++ b/app/migration/parts.test.ts
+@@ -0,0 +1,329 @@
++import { compareCart, refusal } from "./cart.server";
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { checkHandoff, reviseParts } from "./parts.server";
++import { revisedKit, handoff } from "./parts";
++import { products, rows, makeCampaign, inspect } from "./catalog.server";
++import {
++  campId,
++  shape,
++  withGifts,
++  internalPart,
++  giftTemplate,
++  type Facts,
++  type Job,
++  type Row,
++  type Stamp,
++} from "./model";
++import { resyncAll } from "../models/gift-campaign.server";
++import { ensureFreeOnly, checkFreeOnly } from "./gift-only.server";
++import { requireClean } from "./workflow.server";
++const db = vi.hoisted(() => ({
++  giftCampaign: { findFirst: vi.fn(), updateMany: vi.fn() },
++  giftCampaignEvent: { create: vi.fn() },
++  $transaction: vi.fn(),
++}));
++vi.mock("../db.server", () => ({ default: db }));
++vi.mock("./catalog.server", async (importOriginal) => ({
++  ...(await importOriginal<typeof import("./catalog.server")>()),
++  inspect: vi.fn(),
++}));
++vi.mock("../models/product-write.server", () => ({
++  withProductWrite: (_shop: string, _key: string, fn: () => unknown) => fn(),
++}));
++vi.mock("../models/gift-campaign.server", () => ({ resyncAll: vi.fn() }));
++vi.mock("./gift-only.server", () => ({
++  checkFreeOnly: vi.fn(),
++  ensureFreeOnly: vi.fn(),
++}));
++
++const base = rows.find((r) => products[r.id].code === "PK2212")!;
++const id = base.id,
++  part = internalPart.id,
++  chart = base.free.find((g) => g.id !== part)!.id;
++const from = withGifts(base, [chart]),
++  to = revisedKit(base, from, [chart, part]);
++function stamp(row: Row): Stamp {
++  const gift = row.free.map((g) => products[g.id]);
++  return {
++    id: campId(id),
++    badge: "Keep this heading",
++    triggerVariants: [id],
++    rewardMode: "all",
++    giftIds: gift.map((x) => x.product),
++    gifts: gift.map((x) => x.handle),
++    giftVariants: Object.fromEntries(gift.map((x) => [x.product, [x.id]])),
++    giftQty: Object.fromEntries(
++      row.free.map((g) => [products[g.id].product, g.q]),
++    ),
++  };
++}
++function fixture() {
++  const f: Facts = {
++    at: "2026-12-24",
++    currency: "GBP",
++    products: {},
++    entries: [{ id: "deal", kind: "deal", pct: 10 }, stamp(from)],
++  };
++  for (const p of [base, ...base.paid, ...base.free])
++    f.products[p.id] = {
++      ...products[p.id],
++      qty: 8,
++      tracked: true,
++      policy: "DENY",
++      online: true,
++      status: "ACTIVE",
++      protected: false,
++      native: false,
++      image: "",
++      old: [],
++    };
++  Object.assign(f.products[part], {
++    variants: 1,
++    freeOnly: true,
++    hidden: "1",
++    protected: true,
++    template: giftTemplate,
++  });
++  f.products[id].old = from.paid;
++  const job: Job = {
++    stage: "done",
++    selectedGifts: [chart],
++    campaign: campId(id),
++    before: structuredClone(f),
++    receipts: [{ phase: "yes", at: "", n: 1, total: 1, lines: [] }],
++  };
++  const form = new FormData();
++  form.set("intent", "planParts");
++  form.set("price", String(f.products[id].price));
++  form.set("plan", shape(to.free));
++  form.set("previousHeading", "Keep this heading");
++  form.set("confirm", "PK2212");
++  form.set("accept", "apply");
++  for (const p of to.free) form.append("gift", p.id);
++  const live = makeCampaign(from, f);
++  const raw = {
++    ...live,
++    badgeText: "Keep this heading",
++    rulesVersion: 2,
++    triggerProductsJson: JSON.stringify(live.triggerProducts),
++    giftProductsJson: JSON.stringify(live.giftProducts),
++    updatedAt: new Date(),
++  };
++  db.giftCampaign.findFirst.mockImplementation(async () => ({ ...raw }));
++  db.$transaction.mockImplementation(async (fn) => fn(db));
++  db.giftCampaign.updateMany.mockImplementation(async ({ data }) => {
++    Object.assign(raw, data);
++    return { count: 1 };
++  });
++  vi.mocked(inspect).mockImplementation(async () => structuredClone(f));
++  vi.mocked(resyncAll).mockImplementation(async () => {
++    f.entries[1] = stamp(to);
++    return { ok: true, changed: 1, errors: [] };
++  });
++  const opts = {
++    job,
++    admin: {} as any,
++    form,
++    track: vi.fn(),
++    base,
++    latest: { [id]: { job, version: "x", history: [] } },
++    write: vi.fn().mockResolvedValue("ok"),
++  };
++  const save = () => reviseParts(opts);
++  const apply = () => {
++    form.set("intent", "applyParts");
++    return save();
++  };
++  return { job, f, form, raw, save, apply, opts };
++}
++beforeEach(() => vi.resetAllMocks());
++describe("active PK composition", () => {
++  it("uses the original quantity and permits returning complete lines only", () => {
++    expect(handoff(from, to).remove).toEqual([{ id: part, q: 2 }]);
++    expect(handoff(to, from).restore).toEqual([{ id: part, q: 2 }]);
++    for (const ids of [
++      [],
++      [chart],
++      [part, part],
++      ["foreign"],
++      [chart, part, ...base.paid.slice(1).map((p) => p.id)],
++    ])
++      expect(() => revisedKit(base, from, ids)).toThrow();
++  });
++  it("edits the same campaign without changing price, badge, deals or original snapshot", async () => {
++    const { save, apply, f, job, raw } = fixture();
++    const before = structuredClone(job.before);
++    await save();
++    expect(job.selectedGifts).toEqual([chart]);
++    expect(db.giftCampaign.updateMany).not.toHaveBeenCalled();
++    await expect(apply()).rejects.toThrow("组成不符");
++    f.products[id].old = [...to.paid, { id: part, q: 1 }];
++    await expect(apply()).rejects.toThrow("组成不符");
++    f.products[id].old = to.paid;
++    await apply();
++    expect(raw.badgeText).toBe("Keep this heading");
++    expect(JSON.parse(raw.giftProductsJson).map((g: any) => g.qty)).toEqual([
++      1, 2,
++    ]);
++    expect(job.before).toEqual(before);
++    expect(job.stage).toBe("active");
++    expect(job.receipts).toEqual([]);
++    expect(job.partsEdit).toBeUndefined();
++    expect(job.campaign).toBe(campId(id));
++    expect(() => requireClean(to, job, f, true)).not.toThrow();
++    expect(checkFreeOnly).toHaveBeenCalled();
++  });
++  it("allows withdrawing only after restoring the prior PK", async () => {
++    const { save, f, job, form } = fixture();
++    await save();
++    form.set("intent", "cancelParts");
++    f.products[id].old = to.paid;
++    await expect(save()).rejects.toThrow("恢复原 PK");
++    f.products[id].old = from.paid;
++    await save();
++    expect(job.partsEdit).toBeUndefined();
++    expect(job.stage).toBe("done");
++    expect(db.giftCampaign.updateMany).not.toHaveBeenCalled();
++  });
++  it("retries after a remote timeout without rewriting the campaign", async () => {
++    const { save, apply, f, job } = fixture();
++    await save();
++    f.products[id].old = to.paid;
++    vi.mocked(resyncAll).mockRejectedValueOnce(Error("timeout"));
++    await expect(apply()).rejects.toThrow("timeout");
++    expect(job.partsEdit?.syncing).toBe(true);
++    await apply();
++    expect(db.giftCampaign.updateMany).toHaveBeenCalledTimes(1);
++    expect(job.stage).toBe("active");
++  });
++  it("blocks accidental publication of a draft accessory", async () => {
++    const { f, save } = fixture();
++    Object.assign(f.products[part], {
++      status: "DRAFT",
++      online: false,
++      freeOnly: false,
++      protected: false,
++      hidden: null,
++      template: "",
++    });
++    await expect(save()).rejects.toThrow("明确确认");
++  });
++  it("rejects changes to retained parts, pricing, promotions, scope and inventory", () => {
++    for (const change of [
++      (f: Facts) => f.products[id].price++,
++      (f: Facts) => (f.entries[0].pct = 15),
++      (f: Facts) => (f.products[part].qty = 1),
++      (f: Facts) => f.entries[1].triggerVariants!.push("other"),
++      (f: Facts) => (f.products[to.paid[0].id].code = "bad"),
++    ]) {
++      const { f, job } = fixture();
++      change(f);
++      expect(() => checkHandoff(from, to, f, job, false)).toThrow();
++    }
++  });
++  it("does not overwrite externally changed campaign settings", async () => {
++    const { save, apply, raw, f } = fixture();
++    await save();
++    f.products[id].old = to.paid;
++    raw.badgeText = "changed";
++    await expect(apply()).rejects.toThrow("未覆盖");
++    expect(db.giftCampaign.updateMany).not.toHaveBeenCalled();
++  });
++
++  it("checks both gift quantities for one and two kits, and no gifts on refusal", () => {
++    const { f } = fixture();
++    for (const n of [1, 2]) {
++      const total = f.products[id].price * n;
++      const main = {
++        variant_id: Number(id),
++        quantity: n,
++        final_line_price: total,
++        product_title: "PK2212",
++        properties: {},
++      };
++      const rewards = to.free.map((p) => ({
++        variant_id: Number(p.id),
++        quantity: p.q * n,
++        final_line_price: 0,
++        product_title: products[p.id].code,
++        properties: {
++          _cgp_main: id,
++          _cgp_gift: campId(id),
++          _cgp_per: String(p.q),
++          "Free gift": "PK2212",
++        },
++      }));
++      const cart = {
++        currency: "GBP",
++        total_price: total,
++        items: [main, ...rewards],
++      };
++      expect(compareCart(to, f, "yes", n, cart).total).toBe(224900 * n);
++      rewards[1].quantity--;
++      expect(() => compareCart(to, f, "yes", n, cart)).toThrow();
++      expect(
++        compareCart(to, f, "no", n, {
++          ...cart,
++          items: [
++            { ...main, properties: { "_KitBundle gift selection": refusal } },
++          ],
++        }).total,
++      ).toBe(total);
++    }
++  });
++  it("allows 538797 preparation with explicit confirmation only and rechecks the updated state", async () => {
++    const { f, save, form, job } = fixture();
++    const ready = { ...f.products[part] };
++    Object.assign(f.products[part], {
++      status: "DRAFT",
++      online: false,
++      freeOnly: false,
++      protected: false,
++      hidden: null,
++      template: "",
++    });
++    form.set("preparePart", part);
++    vi.mocked(ensureFreeOnly).mockImplementationOnce(
++      async (_a, _r, read, _t, check) => {
++        check!(await read());
++        f.products[part] = ready;
++        return true;
++      },
++    );
++    await save();
++    expect(job.partsEdit?.basis.products[part].freeOnly).toBe(true);
++    expect(job.selectedGifts).toEqual([chart]);
++  });
++  it("requires removing a former gift from the campaign before putting it back into the PK", async () => {
++    const { save, apply, f, form, job } = fixture();
++    await save();
++    f.products[id].old = to.paid;
++    await apply();
++    form.set("gift", chart);
++    form.set("plan", shape(from.free));
++    form.set("intent", "planParts");
++    await save();
++    f.products[id].old = from.paid;
++    await expect(apply()).rejects.toThrow("组成不符");
++    f.products[id].old = to.paid;
++    vi.mocked(resyncAll).mockImplementationOnce(async () => {
++      f.entries[1] = stamp(from);
++      return { ok: true, changed: 1, errors: [] };
++    });
++    await apply();
++    expect(job.lastError).toContain("538797 × 2");
++    expect(() => requireClean(from, job, f, true)).toThrow();
++    f.products[id].old = from.paid;
++    expect(() => requireClean(from, job, f, true)).not.toThrow();
++  });
++  it("refuses inactive, queued or changed plans", async () => {
++    const { save, job, form } = fixture();
++    job.queue = { key: "busy", at: "" };
++    await expect(save()).rejects.toThrow("未排队");
++    delete job.queue;
++    form.set("plan", "invalid");
++    await expect(save()).rejects.toThrow("预览");
++    job.stage = "publishing";
++    await expect(save()).rejects.toThrow("未排队");
++  });
++});
+diff --git a/app/migration/parts.ts b/app/migration/parts.ts
+new file mode 100644
+index 0000000..32eb526
+--- /dev/null
++++ b/app/migration/parts.ts
+@@ -0,0 +1,32 @@
++import { batchOf } from "./grouping";
++import { shape, withGifts, type Row, type Product, type Part } from "./model";
++
++// A legacy line must never be issued from both systems. Remove new gifts from
++// the PK before syncing, return former gifts to the PK only after readback.
++export function handoff(from: Row, to: Row) {
++  const minus = (a: Part[], b: Part[]) =>
++    a.filter((p) => !b.some((q) => q.id === p.id));
++  const remove = minus(from.paid, to.paid),
++    restore = minus(to.paid, from.paid);
++  return { remove, restore, keep: minus(from.paid, remove) };
++}
++export function partText(parts: Part[], catalog: Record<string, Product>) {
++  return (
++    parts.map((p) => (catalog[p.id]?.code || p.id) + " × " + p.q).join("、") ||
++    "无"
++  );
++}
++export function revisedKit(base: Row, from: Row, selected: string[]) {
++  const next = withGifts(base, selected);
++  if (
++    batchOf(from) !== "kit" ||
++    batchOf(next) !== "kit" ||
++    base.giftSets?.length
++  )
++    throw Error("修改后须保留原 PK 组合。涉及转条码的款式请单独处理。");
++  if (shape(next.free) === shape(from.free))
++    throw Error("赠品与当前方案相同。");
++  if (!handoff(from, next).keep.length)
++    throw Error("请分两次调整，交接时不能清空 PK。");
++  return next;
++}
+diff --git a/app/migration/records.server.ts b/app/migration/records.server.ts
+index 0ca5a6d..0e60c2e 100644
+--- a/app/migration/records.server.ts
++++ b/app/migration/records.server.ts
+@@ -128,6 +128,10 @@ function item(id: string, events: { e: Event; d: Detail; origin: string }[]) {
+       problem = d.message || "操作未完成";
+     } else if (d.job) {
+       const prev = job;
++      if (e.action === "applyParts" && e.outcome === "succeeded") {
++        hasCart = false;
++        tags.add("配件调整");
++      }
+       job = d.job;
+       if (!d.auditVersion && e.action !== "result") legacy = true;
+       if (e.action !== "assign" && e.action !== "note") {
+@@ -320,13 +324,14 @@ function item(id: string, events: { e: Event; d: Detail; origin: string }[]) {
+   const needs = job.contentsResult;
+   const reasons = [...issues.values()];
+   if (problem) reasons.push(problem);
++  if (job.partsEdit) reasons.push("配件修改待确认");
+   if ((job.lastError || job.repair || job.cartPending) && !problem)
+     reasons.push(job.lastError || "活动或购物车待复查");
+   if (["waiting", "review"].includes(needs?.state || "") && !sharedContents)
+     reasons.push(needs!.message);
+   if (uncertain || broken) reasons.push("原始资料不足，请核实变更");
+   const current = job.ready?.products[id] || job.before?.products[id];
+-  const done = job.stage === "done" && !job.queue;
++  const done = job.stage === "done" && !job.queue && !job.partsEdit;
+   const simple =
+     hasUpdate &&
+     !!job.ready?.products[id] &&
+@@ -343,7 +348,11 @@ function item(id: string, events: { e: Event; d: Detail; origin: string }[]) {
+       ? "领取、拒赠通过"
+       : "未确认";
+   const flags = [...attributes, ...tags];
+-  const status = job.queue ? "队列中" : labels[job.stage] || "待核实";
++  const status = job.partsEdit
++    ? "配件待确认"
++    : job.queue
++      ? "队列中"
++      : labels[job.stage] || "待核实";
+   const search = [
+     product.code,
+     product.title,
+diff --git a/app/migration/sharing.server.ts b/app/migration/sharing.server.ts
+index f072866..23ed6f4 100644
+--- a/app/migration/sharing.server.ts
++++ b/app/migration/sharing.server.ts
+@@ -35,6 +35,20 @@ export function scopeFor(
+ ): Row {
+   const peers = matchingRows(row, latest);
+   const own = latest[row.id]?.job;
++  if (
++    rows.some((other) => {
++      const pending = latest[other.id]?.job.partsEdit;
++      return (
++        other.id !== row.id &&
++        products[other.id].product === products[row.id].product &&
++        pending &&
++        shape(withGifts(other, pending.gifts).free) === shape(row.free)
++      );
++    })
++  )
++    throw Error("同页款式正在修改为这组赠品，请先完成调整。");
++  if (peers.some((p) => latest[p.id].job.partsEdit))
++    throw Error("同页款式正在调整配件，请先完成调整。");
+   const ids = new Set(peers.map((p) => latest[p.id].job.campaign));
+   if (peers.some((p) => latest[p.id].job.stage === "publishing"))
+     throw Error("请先完成同页款式的同步，再加入共用活动。");
+diff --git a/app/migration/workflow.server.ts b/app/migration/workflow.server.ts
+index 4b3a67d..73ff7d1 100644
+--- a/app/migration/workflow.server.ts
++++ b/app/migration/workflow.server.ts
+@@ -1,3 +1,4 @@
++import { reviseParts } from "./parts.server";
+ import { auditFor } from "./audit.server";
+ import { ensureFreeOnly, checkFreeOnly } from "./gift-only.server";
+ import { syncContents } from "./contents.server";
+@@ -105,7 +106,8 @@ export function requireClean(row: Row, job: Job, f: Facts, after: boolean) {
+     )
+       throw Error("保留的组件已变化，请核对 " + before.code);
+   }
+-  if (!job.before || signature(row, job.before) !== signature(row, f))
++  const basis = job.revised ? job.ready : job.before;
++  if (!basis || signature(row, basis) !== signature(row, f))
+     throw Error("价格、商品身份或原有优惠有变化，请重新核对转换前快照。");
+ }
+ export function ensureOwner(
+@@ -192,6 +194,25 @@ export async function operate({
+       job.note = note;
+       return write("succeeded", note);
+     }
++    if (
++      intent === "planParts" ||
++      intent === "cancelParts" ||
++      intent === "applyParts"
++    ) {
++      if (!canAccess(actor, "gifts", true)) throw Error("需要赠品编辑权限。");
++      return withProductWrite(shop, "migration:publish", async () =>
++        reviseParts({
++          admin,
++          base: row,
++          job,
++          form,
++          track,
++          latest: await progress(),
++          write,
++        }),
++      );
++    }
++    if (job.partsEdit) throw Error("请先完成或撤回配件调整。");
+     if (intent === "reopen" && job.stage === "done") {
+       job.stage = "active";
+       job.receipts = job.receipts?.filter((r) => r.phase === "old");
+@@ -305,7 +326,7 @@ export async function operate({
+       delete job.cartPending;
+       // A recheck of an already finished conversion must remain a cart-only check.
+       delete job.contentsRevision;
+-      if (job.stage !== "done") {
++      if (job.stage !== "done" && !job.revised) {
+         job.contentsRevision = String(form.get("contentsRevision") || "").slice(
+           0,
+           64,
+diff --git a/app/routes/app.migration.tsx b/app/routes/app.migration.tsx
+index 8a74fd2..4e88060 100644
+--- a/app/routes/app.migration.tsx
++++ b/app/routes/app.migration.tsx
+@@ -88,6 +88,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
+           owner: v.job.owner,
+           skippedCart: v.job.skippedCart,
+           queued: !!v.job.queue,
++          adjusting: !!v.job.partsEdit,
+           cartPending: pendingCart(v.job),
+           repair: v.job.repair && !pendingCart(v.job),
+           result: v.job.result,
